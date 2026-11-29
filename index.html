@@ -855,6 +855,64 @@ function noBolletta(){
 function emailAiutoQ(){
   return encodeURIComponent('has:attachment (bolletta OR fattura) (luce OR gas OR energia)');
 }
+/* nota 146v6f: Gmail perde la ricerca precompilata (redirect login / apertura
+   app) — test su Android 29/11. La strada sicura: COPIARE la query nello stesso
+   gesto che apre Gmail, e farla INCOLLARE nella barra di ricerca. */
+function emailAiutoCopiaSilenzioso(){
+  try{
+    const q = 'has:attachment (bolletta OR fattura) (luce OR gas OR energia)';
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(q).catch(function(){});
+    }
+  }catch(e){}
+}
+function emailAiutoApriGmail(){
+  emailBolletteApri._ts = Date.now();
+  emailAiutoChiudi();
+  const ua = navigator.userAgent || '';
+  const vai = function(){
+    if(/android/i.test(ua)) location.href = emailAiutoIntentUrl();
+    else window.open('https://mail.google.com/mail/u/0/#search/' + emailAiutoQ(), '_blank');
+  };
+  /* la copia PRIMA della navigazione: nello stesso gesto utente */
+  try{
+    const q = 'has:attachment (bolletta OR fattura) (luce OR gas OR energia)';
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(q).then(vai, vai);
+    } else vai();
+  }catch(e){ vai(); }
+}
+function emailAiutoCopiaRicerca(btn){
+  /* nota 146v6f: Gmail perde la ricerca precompilata (redirect login / apertura
+     app): la strada sicura è COPIARE la query e farla incollare nella barra di
+     ricerca. clipboard API su https, fallback execCommand per browser vecchi. */
+  const q = 'has:attachment (bolletta OR fattura) (luce OR gas OR energia)';
+  const ok = function(){
+    if(btn){
+      btn.textContent = '✅ Copiata! Ora incollala nella barra di ricerca di Gmail';
+      setTimeout(function(){ btn.textContent = '📋 Copia la ricerca «bolletta» (da incollare in Gmail)'; }, 4000);
+    }
+  };
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(q).then(ok).catch(function(){ emailAiutoCopiaFallback(q, ok); });
+  } else {
+    emailAiutoCopiaFallback(q, ok);
+  }
+}
+function emailAiutoCopiaFallback(q, ok){
+  try{
+    const t = document.createElement('textarea');
+    t.value = q;
+    t.style.cssText = 'position:fixed;left:-9999px';
+    document.body.appendChild(t);
+    t.select();
+    document.execCommand('copy');
+    t.remove();
+    ok();
+  }catch(e){
+    if(typeof toast === 'function') toast('Copia manuale: scrivi «bolletta» nella ricerca di Gmail');
+  }
+}
 function emailAiutoGmailWeb(){
   emailAiutoChiudi();   /* nota 146v6e: l'overlay INTERCETTA i click sul dropzone: chiuso subito, altrimenti "Tocca per caricare" sembra morto */
   emailBolletteApri._ts = Date.now();   /* nota 146v6c: al rientro nella scheda guido il cliente al caricamento */
@@ -880,11 +938,6 @@ function emailAiutoIntentUrl(){
   const q = emailAiutoQ();
   const fallback = encodeURIComponent('https://mail.google.com/mail/u/0/#search/' + q);
   return 'intent://mail.google.com/mail/u/0/%23search/' + q + '#Intent;scheme=https;package=com.google.android.gm;S.browser_fallback_url=' + fallback + ';end';
-}
-function emailAiutoAndroid(){
-  emailAiutoChiudi();
-  emailBolletteApri._ts = Date.now();
-  location.href = emailAiutoIntentUrl();
 }
 function emailAiutoChiudi(){ const d = document.getElementById('emailAiuto'); if(d) d.remove(); }
 /* al RIENTRO nella scheda (il cliente è andato su Gmail per scaricare il PDF):
@@ -922,11 +975,9 @@ function emailBolletteApri(){
   const ua = navigator.userAgent || '';
   const mobile = /android|iphone|ipad|ipod|mobile/i.test(ua);
   const android = /android/i.test(ua);
-  /* nota 146v6d: su Android il PRINCIPALE apre l'APP con la ricerca già pronta
-     (fallback automatico sul web se l'app manca); su iOS/PC il web, che è lì
-     l'unico con la ricerca compilata */
-  const primFn = android ? 'emailAiutoAndroid()' : 'emailAiutoGmailWeb()';
-  const primTx = android ? '🔍 Apri Gmail con la ricerca già pronta' : '🔍 Apri Gmail con la ricerca già pronta';
+  /* nota 146v6d/f: un solo pulsante primario per tutti: apre Gmail (app su
+     Android, web altrove) e COPIA la ricerca nello stesso gesto — poi il
+     cliente la incolla nella barra di ricerca di Gmail */
   const sec = mobile
     ? (android
         ? '<button class="btn btn-ghost" style="width:100%;margin-top:8px" onclick="emailAiutoGmailWeb()">🌐 Oppure Gmail nel browser</button>'
@@ -941,16 +992,17 @@ function emailBolletteApri(){
     '<h2 style="margin:0 0 6px;font-size:1.15rem">📧 La bolletta è nella tua email</h2>' +
     '<p style="margin:0 0 14px;font-size:.9rem;color:#41594f;line-height:1.45">Le bollette arrivano quasi sempre via email: apri la posta, cerca il messaggio del tuo fornitore e <b>scarica l\'allegato PDF</b>, poi torna qui a caricarlo.</p>' +
     '<div style="background:var(--primary-100,#eef4fb);border-radius:10px;padding:9px 12px;font-size:.84rem;margin-bottom:12px;color:#0c5a9e">💡 Questa pagina <b>resta aperta qui</b>: Gmail si apre in un\'altra scheda o nell\'app. Quando hai scaricato il PDF <b>torna su questa</b> — ti guideremo noi a caricarlo.</div>' +
-    '<button class="btn btn-primary" style="width:100%" onclick="' + primFn + '">' + primTx + '</button>' +
+    '<button class="btn btn-primary" style="width:100%" onclick="emailAiutoApriGmail()">🔍 Apri Gmail — la ricerca «bolletta» si copia da sola, poi la incolli</button>' +
+    '<button class="btn btn-ghost" style="width:100%;margin-top:8px" onclick="emailAiutoCopiaRicerca(this)">📋 Copia di nuovo la ricerca (se non si è incollata)</button>' +
     sec +
     '<div style="font-weight:800;margin:14px 0 4px">📱 Sul telefono</div>' +
-    passo('1️⃣', 'Apri Gmail o l\'app della tua posta (Outlook, Libero, Virgilio…)') +
-    passo('2️⃣', 'Cerca <b>«bolletta»</b>: a volte si chiama «fattura» o arriva col nome del fornitore (Enel, A2A, Magis…)') +
-    passo('3️⃣', 'Tieni premuto l\'<b>allegato PDF</b> → <b>Scarica</b> (iPhone: Condividi → Salva su File)') +
+    passo('1️⃣', 'Tocca <b>«Apri Gmail»</b>: la ricerca <b>si copia da sola</b> negli appunti') +
+    passo('2️⃣', 'Nella <b>barra di ricerca</b> di Gmail: <b>incolla</b> e invio (tieni premuto il campo → Incolla; se non va, scrivi «bolletta»)') +
+    passo('3️⃣', 'Apri l\'email del fornitore, <b>tieni premuto l\'allegato PDF</b> → <b>Scarica</b> (iPhone: Condividi → Salva su File)') +
     passo('4️⃣', 'Torna qui e premi <b>«Tocca per caricare»</b>: scegli il file dai Download o dall\'app File') +
     '<div style="font-weight:800;margin:14px 0 4px">💻 Sul computer</div>' +
-    passo('1️⃣', 'Apri la tua webmail (Gmail, Outlook, Libero, Virgilio…)') +
-    passo('2️⃣', 'Cerca <b>«bolletta»</b> o <b>«fattura luce»</b> — in Gmail la ricerca già pronta qui sopra cerca solo i messaggi <b>con allegato</b>') +
+    passo('1️⃣', 'Premi <b>«Apri Gmail»</b>: si apre in una nuova scheda e la ricerca è <b>già negli appunti</b>') +
+    passo('2️⃣', 'Nella barra di ricerca <b>incolla</b> e premi invio: trovi solo le email <b>con allegato</b>') +
     passo('3️⃣', '<b>Scarica l\'allegato PDF</b> sul computer') +
     passo('4️⃣', 'Trascinalo qui sotto, oppure premi «Tocca per caricare» e sceglilo') +
     '<div class="hint" style="margin-top:12px">Il pulsante qui sopra apre Gmail col filtro «solo email con allegato» + parole bolletta/fattura. Se non la trova, prova a cercare il <b>nome del tuo fornitore</b>. Se invece il gestore manda solo un <b>link</b> (senza allegato), apri quell\'email e scarica il PDF dalla pagina web, poi caricalo qui.</div>' +
