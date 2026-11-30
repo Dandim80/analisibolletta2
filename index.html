@@ -6189,12 +6189,12 @@ function vInvita(){
   <div class="field"><label class="fl" for="ppEmail">La tua email (ricevi il bonus)</label><input id="ppEmail" type="email" placeholder="La tua email (ricevi il bonus)" value="${ppV(ppD.email)}" oninput="ppAutoLinkDeb()"><div class="hint">Ti avvisiamo via email quando qualcuno usa il tuo link: da lì richiederai il buono rispondendo alla mail.</div></div>
   ${ppLinkOk
     ? '<div id="ppLinkStato" style="margin-top:8px"><div class="alert info" style="margin-top:0">✅ Il tuo link verificato è pronto e collegato al tuo numero — condividilo quando vuoi.</div></div>'
-    : '<div id="ppLinkStato" style="margin-top:8px"></div><div class="hint" style="margin-top:6px">Appena scrivi il tuo numero WhatsApp creiamo in automatico il tuo link verificato: è quello che traccia le segnalazioni e fa maturare il buono.</div>'}
+    : '<div id="ppLinkStato" style="margin-top:8px"></div><div class="hint" style="margin-top:6px">Appena scrivi <b>numero WhatsApp</b> e <b>email</b> creiamo in automatico il tuo link verificato e lo registriamo: è quello che traccia le segnalazioni e fa maturare il buono.</div>'}
   <div class="field"><label class="fl" for="ppLinkRif">Il tuo link da condividere</label><input readonly id="ppLinkRif" onclick="this.select()" value="${SITO_URL}"></div>
   <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:2px">
     <button class="btn btn-primary" onclick="shareRif()">📲 Invia su WhatsApp ai tuoi amici, colleghi o gruppi!</button>
     <button class="btn btn-ghost" onclick="mailRif()">✉️ Invia via email</button>
-    <button class="btn btn-ghost" onclick="rifAggiorna(); copyRef(linkRifCorrente())">📋 Copia</button>
+    <button class="btn btn-ghost" onclick="rifAggiorna(); if(rifLinkPronto()) copyRef(linkRifCorrente())">📋 Copia</button>
   </div>
 </div>
 
@@ -6284,6 +6284,13 @@ async function rifCreaLink(){
   const email = ((document.getElementById('ppEmail') || {}).value || '').trim();
   const st = document.getElementById('ppLinkStato');
   if(!cell){ if(st) st.innerHTML = '<div class="alert error">Scrivi prima il tuo numero WhatsApp (6–15 cifre).</div>'; return; }
+  /* nota 146v9: l'email è OBBLIGATORIA prima di generare il link: è dove arriva
+     il buono e l'avviso "qualcuno ha usato il tuo link". Senza email il link
+     non si crea (chi lo condivide non traccierebbe nulla). */
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){
+    if(st) st.innerHTML = '<div class="alert error">Scrivi la tua <b>email</b>: serve per il buono e per avvisarti quando qualcuno usa il link.</div>';
+    return;
+  }
   if(st) st.innerHTML = '<div class="alert info">Creo il link verificato…</div>';
   const salva = v => { try{ localStorage.setItem('ddm_pp_link', JSON.stringify({ cell, nome, v, ts: Date.now() })); }catch{} };
   try{
@@ -6347,13 +6354,26 @@ function selfSendRifEmail(){
     if(st) st.innerHTML = '<div class="alert info">✓ Link mandato a ' + ordEsc(email) + ': aprilo dal telefono e inoltralo a chi vuoi.</div>';
   }catch(e){ toast('Invio non riuscito: copia il link e mandalo tu'); }
 }
+/* nota 146v9: niente link verificato = niente condivisione: un link senza ?rif=
+   non traccia nessuno e il segnalatore non vedrà il buono. */
+function rifLinkPronto(){
+  if(!/\?rif=/.test(linkRifCorrente())){
+    const st = document.getElementById('ppLinkStato');
+    if(st) st.innerHTML = '<div class="alert error">Il link non è ancora verificato: scrivi il tuo <b>numero WhatsApp</b> e la tua <b>email</b> qui sopra.</div>';
+    if(typeof toast === 'function') toast('Prima scrivi numero ed email: creiamo il link');
+    return false;
+  }
+  return true;
+}
 // inoltro ad altri: chat picker di WhatsApp con il messaggio già pronto
 function shareRif(){
+  if(!rifLinkPronto()) return;
   const text = 'Ti segnalo DDM Soluzioni: carichi la bolletta e vedi subito le offerte luce e gas con il risparmio stimato. Gratis e senza impegno. ' + linkRifCorrente();
   window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
 }
 /* nota 146p: invio via email del link a chi vuoi (scelta del destinatario nel client di posta) */
 function mailRif(){
+  if(!rifLinkPronto()) return;
   const link = linkRifCorrente();
   const testo = 'Ti segnalo DDM Soluzioni: carichi la bolletta e vedi subito le offerte luce e gas con il risparmio stimato. Gratis e senza impegno.\n\n' + link + '\n\nDDM Soluzioni';
   location.href = 'mailto:?subject=' + encodeURIComponent('DDM Soluzioni — guarda quanto puoi risparmiare sulla bolletta') + '&body=' + encodeURIComponent(testo);
@@ -6368,6 +6388,13 @@ async function ppAutoLink(){
   const cell = rifChiave((document.getElementById('ppCell') || {}).value || '');
   const email = ((document.getElementById('ppEmail') || {}).value || '').trim();
   if (!cell || cell.length < 6) return;
+  /* nota 146v9: senza email valida il link NON si crea: lo diciamo qui, così
+     il cliente sa che manca solo quella */
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){
+    const st = document.getElementById('ppLinkStato');
+    if(st && !ppLinkSalvato(cell)) st.innerHTML = '<div class="hint" style="margin-top:6px">Manca la tua <b>email</b>: scrivila qui sopra e il link si crea da solo (serve per il buono).</div>';
+    return;
+  }
   try { const p = JSON.parse(localStorage.getItem('ddm_pp_link') || 'null'); if (p && p.v && p.cell === cell && (p.nome || '') === nome) return; } catch (e) {}
   await rifCreaLink();
 }
