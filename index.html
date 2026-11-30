@@ -133,6 +133,15 @@ h1.title{font-family:var(--font-display);font-size:1.9rem;font-weight:800;letter
 .box-email .bx-t{font-weight:800;color:#0c5a9e;margin-bottom:4px;text-align:center;white-space:nowrap;font-size:clamp(.78rem,3.5vw,.95rem)}
 .box-email .bx-b{font-size:.86rem;color:#41594f;line-height:1.4}
 .bx-alert{margin-top:8px}
+/* nota 146v26: riepilogo dati (pannelli LUCE/GAS) piu' compatto su cell */
+@media(max-width:700px){
+  .pannello-materia{padding:10px !important}
+  .pannello-materia .tit-materia{margin-bottom:4px !important;font-size:.92rem}
+  .pannello-materia .specs{gap:3px !important;margin:6px 0 !important;font-size:.76rem !important;line-height:1.22}
+  .pannello-materia .specs > div{padding:6px 8px}
+  .pannello-materia .specs b{font-size:.9rem}
+  .dueCol{gap:8px;margin:10px 0}
+}
 @media(max-width:700px){
   .box-email{padding:8px 10px;margin-top:6px}
   .box-email .bx-b{font-size:.8rem;line-height:1.32}
