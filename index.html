@@ -849,10 +849,7 @@ function vUpload(){
   return `
   ${stepsBar(2)}
   <div class="anim card">
-    <h1 class="title">${due ? 'Le tue bollette' : sezioni[0].titolo}</h1>
-    <p class="sub">${due
-      ? 'Servono la bolletta Luce e quella Gas: si caricano una alla volta qui sotto — prima la Luce, poi il Gas.'
-      : 'Carica una bolletta recente: la leggerà il tuo consulente prima della call. Nessun calcolo automatico.'}</p>
+    <h1 class="title">${due ? 'Carica qui sotto le tue bollette luce e gas' : 'Carica qui sotto la tua bolletta ' + (sezioni[0].tipo === 'gas' ? 'gas' : 'luce')}</h1>
 
     <div style="background:var(--primary-100,#eef4fb);border:1px solid #cfe0f5;border-radius:14px;padding:14px;margin-top:10px">
       <div style="font-weight:800;color:#0c5a9e;margin-bottom:6px">📧 Dove la trovo? Di solito arriva via email</div>
