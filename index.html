@@ -6059,6 +6059,15 @@ function vInvita(){
   const ppD = ppDatiConosciuti();
   const ppV = v => String(v || '').replace(/"/g, '&quot;');
   const ppLinkOk = (() => { try { const p = JSON.parse(localStorage.getItem('ddm_pp_link') || 'null'); return !!(p && p.v); } catch (e) { return false; } })();
+  /* nota 146v30: il link si mostra SOLO se è già stato creato e verificato
+     (numero + email). Prima del inserimento il campo resta vuoto. */
+  const linkIniz = (() => {
+    try{
+      if(!ppLinkOk) return '';
+      const l = linkRif(rifChiave(ppD.cell || ''));
+      return /&v=/.test(l) ? l : '';
+    }catch(e){ return ''; }
+  })();
   return `
   <div class="anim">
 
@@ -6078,7 +6087,7 @@ function vInvita(){
   ${ppLinkOk
     ? '<div id="ppLinkStato" style="margin-top:8px"><div class="alert info" style="margin-top:0">✅ Il tuo link verificato è pronto e collegato al tuo numero — condividilo quando vuoi.</div></div>'
     : '<div id="ppLinkStato" style="margin-top:8px"></div><div class="hint" style="margin-top:6px">Appena scrivi <b>numero WhatsApp</b> e <b>email</b> creiamo in automatico il tuo link verificato e lo registriamo: è quello che traccia le segnalazioni e fa maturare il buono.</div>'}
-  <div class="field"><label class="fl" for="ppLinkRif">Il tuo link da condividere</label><input readonly id="ppLinkRif" onclick="this.select()" value="${SITO_URL}"></div>
+  <div class="field"><label class="fl" for="ppLinkRif">Il tuo link da condividere</label><input readonly id="ppLinkRif" onclick="this.select()" value="${ppV(linkIniz)}" placeholder="Scrivi sopra numero ed email: il tuo link compare qui"></div>
   <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:2px">
     <button class="btn btn-primary" onclick="shareRif()">📲 Invia su WhatsApp ai tuoi amici, colleghi o gruppi!</button>
     <button class="btn btn-ghost" onclick="mailRif()">✉️ Invia via email</button>
@@ -6169,7 +6178,13 @@ function linkRifCorrente(){
   const cell = ((document.getElementById('ppCell') || {}).value || '').replace(/[^0-9]/g, '');
   return linkRif(cell);
 }
-function rifAggiorna(){ const i = document.getElementById('ppLinkRif'); if(i) i.value = linkRifCorrente(); }
+function rifAggiorna(){
+  const i = document.getElementById('ppLinkRif');
+  if(!i) return;
+  /* nota 146v30: mostra il link solo se verificato (con token &v=) */
+  const l = linkRifCorrente();
+  i.value = /&v=/.test(l) ? l : '';
+}
 // crea il link verificato: il registro vive su Google (Apps Script) — funziona
 // anche dal sito pubblicato, SENZA PC acceso; stesso numero → stesso token
 async function rifCreaLink(){
