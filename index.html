@@ -6086,8 +6086,9 @@ function vInvita(){
   </div>
 </div>
 
-<div class="card" style="margin-top:14px;text-align:left">
-  <div style="font-weight:800;font-size:1.05rem;margin:0 0 6px;color:var(--primary-600)">2 · Invita gli amici via email</div>
+<details class="card" style="margin-top:14px;text-align:left">
+  <summary style="font-weight:800;font-size:1.02rem;color:var(--primary-600);cursor:pointer;line-height:1.3">Oppure preferisci inviare delle email ai tuoi amici, colleghi, contatti? Apri la sezione qui sotto</summary>
+  <div style="margin-top:10px">
   <p class="note" style="margin:0 0 10px">Scrivi le loro email (anche cellulare): l'invito parte dall'ufficio e a te arriva in copia. Fino a 25 contatti per segnalazione.</p>
   <div id="ppList" style="margin-top:2px">
     <div style="display:flex;gap:8px;align-items:center;margin-top:8px"><input class="ppIn" style="flex:1;padding:10px 12px;border:1px solid #d7dfea;border-radius:10px;font-size:.95rem;background:#fff" type="email" placeholder="Email amico o azienda #1" inputmode="email"></div>
@@ -6099,7 +6100,8 @@ function vInvita(){
   <label style="display:flex;align-items:flex-start;gap:8px;margin-top:10px;font-size:.85rem;cursor:pointer"><input type="checkbox" id="ppConsenso" style="margin-top:2px"><span>Autorizzo il trattamento del mio nome e dei miei contatti per il programma passaparola e delle email degli amici che mi chiedono di invitare (buono Amazon). Può essere revocata scrivendo a <b>ddmsoluzioni@gmail.com</b>.</span></label>
   <div id="ppMsg" style="margin-top:8px"></div>
   <p class="note" style="margin-top:6px">Le email restano riservate: arrivano solo all'ufficio. A ogni amico che firma la chiamiamo per attivare la sua offerta e confermiamo a te il bonus via email.</p>
-</div>
+  </div>
+</details>
   </div>`;
 }
 function copyRef(l){ navigator.clipboard && navigator.clipboard.writeText(l); toast('Link copiato: condividi quando vuoi'); }
