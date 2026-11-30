@@ -854,8 +854,15 @@ function vUpload(){
       ? 'Servono la bolletta Luce e quella Gas: si caricano una alla volta qui sotto — prima la Luce, poi il Gas.'
       : 'Carica una bolletta recente: la leggerà il tuo consulente prima della call. Nessun calcolo automatico.'}</p>
 
-    <button class="btn btn-primary" style="width:100%;padding:16px;font-size:1.02rem" onclick="emailBolletteApri()">📧 La bolletta è nell'email? <b>Cerca lì</b><span style="display:block;font-weight:400;font-size:.85rem;margin-top:4px">apriamo Gmail con la ricerca già pronta — è il modo più veloce</span></button>
-    <div style="text-align:center;margin:8px 0 4px;font-size:.85rem;color:#41594f">Se invece l'hai già <b>salvata su telefono o PC</b>, caricala direttamente qui 👇</div>
+    <div style="background:var(--primary-100,#eef4fb);border:1px solid #cfe0f5;border-radius:14px;padding:14px;margin-top:10px">
+      <div style="font-weight:800;color:#0c5a9e;margin-bottom:6px">📧 Dove la trovo? Di solito arriva via email</div>
+      <div style="font-size:.9rem;color:#41594f;line-height:1.5">
+        Apri la tua posta (Gmail, Outlook, Libero, Virgilio…) e cerca <b>«bolletta»</b> o il <b>nome del tuo fornitore</b> (Enel, A2A, Magis…).
+        Apri l'email e <b>scarica l'allegato PDF</b>, poi caricalo qui sotto.
+        Se il gestore manda solo un <b>link</b>, apri l'email e scarica il PDF dalla sua pagina.
+      </div>
+    </div>
+    <div class="alert info" style="margin-top:10px">📸 <b>La foto della bolletta spesso non basta:</b> il sistema non riesce a leggere tutti i dati necessari per la stima. <b>Allega il PDF digitale</b> (quello che ricevi via email) per avere una stima corretta.</div>
 
     <div class="dropzone" id="dz-bolletta" style="margin-top:10px" onclick="$('#dzf-bolletta').click()">
       <div class="icon">📄</div>
@@ -877,170 +884,6 @@ function noBolletta(){
   if(state.cliente === 'azienda'){ go('consumi-azienda'); return; }
   // privato: potenziale indicativo sui consumi medi predefiniti
   postStima({});
-}
-
-/* nota 146v6: "Cerca nell'email" — quasi tutte le bollette arrivano in posta
-   elettronica. Apriamo Gmail con la RICERCA GIÀ PRONTA (web: PC e telefono) e
-   mostriamo i passi precisi per telefono e PC; su mobile anche l'APP Gmail se
-   c'è. Overlay unico riutilizzabile da upload e wizard (pulsante a parte, non
-   tocca il flusso foto/file). */
-function emailAiutoQ(){
-  return encodeURIComponent('has:attachment (bolletta OR fattura) (luce OR gas OR energia)');
-}
-/* nota 146v6f: Gmail perde la ricerca precompilata (redirect login / apertura
-   app) — test su Android 29/11. La strada sicura: COPIARE la query nello stesso
-   gesto che apre Gmail, e farla INCOLLARE nella barra di ricerca. */
-function emailAiutoCopiaSilenzioso(){
-  try{
-    const q = 'has:attachment (bolletta OR fattura) (luce OR gas OR energia)';
-    if(navigator.clipboard && navigator.clipboard.writeText){
-      navigator.clipboard.writeText(q).catch(function(){});
-    }
-  }catch(e){}
-}
-function emailAiutoApriGmail(){
-  emailBolletteApri._ts = Date.now();
-  emailAiutoChiudi();
-  const ua = navigator.userAgent || '';
-  const vai = function(){
-    if(/android/i.test(ua)) location.href = emailAiutoIntentUrl();
-    else window.open('https://mail.google.com/mail/u/0/#search/' + emailAiutoQ(), '_blank');
-  };
-  /* la copia PRIMA della navigazione: nello stesso gesto utente */
-  try{
-    const q = 'has:attachment (bolletta OR fattura) (luce OR gas OR energia)';
-    if(navigator.clipboard && navigator.clipboard.writeText){
-      navigator.clipboard.writeText(q).then(vai, vai);
-    } else vai();
-  }catch(e){ vai(); }
-}
-function emailAiutoCopiaRicerca(btn){
-  /* nota 146v6f: Gmail perde la ricerca precompilata (redirect login / apertura
-     app): la strada sicura è COPIARE la query e farla incollare nella barra di
-     ricerca. clipboard API su https, fallback execCommand per browser vecchi. */
-  const q = 'has:attachment (bolletta OR fattura) (luce OR gas OR energia)';
-  const ok = function(){
-    if(btn){
-      btn.textContent = '✅ Copiata! Ora incollala nella barra di ricerca di Gmail';
-      setTimeout(function(){ btn.textContent = '📋 Copia la ricerca «bolletta» (da incollare in Gmail)'; }, 4000);
-    }
-  };
-  if(navigator.clipboard && navigator.clipboard.writeText){
-    navigator.clipboard.writeText(q).then(ok).catch(function(){ emailAiutoCopiaFallback(q, ok); });
-  } else {
-    emailAiutoCopiaFallback(q, ok);
-  }
-}
-function emailAiutoCopiaFallback(q, ok){
-  try{
-    const t = document.createElement('textarea');
-    t.value = q;
-    t.style.cssText = 'position:fixed;left:-9999px';
-    document.body.appendChild(t);
-    t.select();
-    document.execCommand('copy');
-    t.remove();
-    ok();
-  }catch(e){
-    if(typeof toast === 'function') toast('Copia manuale: scrivi «bolletta» nella ricerca di Gmail');
-  }
-}
-function emailAiutoGmailWeb(){
-  emailAiutoChiudi();   /* nota 146v6e: l'overlay INTERCETTA i click sul dropzone: chiuso subito, altrimenti "Tocca per caricare" sembra morto */
-  emailBolletteApri._ts = Date.now();   /* nota 146v6c: al rientro nella scheda guido il cliente al caricamento */
-  window.open('https://mail.google.com/mail/u/0/#search/' + emailAiutoQ(), '_blank');
-}
-function emailAiutoGmailApp(){
-  emailAiutoChiudi();
-  emailBolletteApri._ts = Date.now();
-  const ua = navigator.userAgent || '';
-  if(/iphone|ipad|ipod/i.test(ua)){
-    location.href = 'googlegmail://';
-  } else if(!/android/i.test(ua)){
-    emailAiutoGmailWeb();
-  }
-  /* Android: il pulsante principale già apre l'app con la ricerca
-     (emailAiutoAndroid) — qui non serve nulla */
-}
-/* nota 146v6d: ANDROID → APP Gmail DIRETTAMENTE sulla ricerca già pronta.
-   L'URL di Gmail porta '#search': dentro un intent URI il cancelletto va
-   codificato %23 (i due # finali delimitano i parametri intent). Se l'app non
-   è installata Chrome usa S.browser_fallback_url e apre Gmail web. */
-function emailAiutoIntentUrl(){
-  const q = emailAiutoQ();
-  const fallback = encodeURIComponent('https://mail.google.com/mail/u/0/#search/' + q);
-  return 'intent://mail.google.com/mail/u/0/%23search/' + q + '#Intent;scheme=https;package=com.google.android.gm;S.browser_fallback_url=' + fallback + ';end';
-}
-function emailAiutoChiudi(){ const d = document.getElementById('emailAiuto'); if(d) d.remove(); }
-/* al RIENTRO nella scheda (il cliente è andato su Gmail per scaricare il PDF):
-   banner fisso che lo riporta al passo "Tocca per caricare" — senza, rischia di
-   perdersi tra le schede e non tornare alla schermata di caricamento (146v6c) */
-function emailRientroAvvisa(){
-  try{
-    const vecchio = document.getElementById('emailRientro'); if(vecchio) vecchio.remove();
-    const suUpload = (typeof VIEW !== 'undefined' && VIEW === 'upload');
-    const testo = suUpload
-      ? '<b>👋 Bentornato!</b> Hai scaricato la bolletta? Ora tocca <b>«Tocca per caricare»</b> qui sopra e scegli il PDF dai Download (iPhone: dall\'app File).'
-      : '<b>👋 Bentornato!</b> Torna alla schermata <b>«Le tue bollette»</b> e tocca <b>«Tocca per caricare»</b>: scegli il PDF appena scaricato.';
-    const b = document.createElement('div');
-    b.id = 'emailRientro';
-    b.style.cssText = 'position:fixed;left:10px;right:10px;bottom:74px;z-index:9996;background:#0c5a9e;color:#fff;border-radius:14px;padding:12px 14px;font-size:.9rem;line-height:1.4;box-shadow:0 8px 24px rgba(0,0,0,.35);display:flex;gap:10px;align-items:flex-start';
-    b.innerHTML = '<div style="flex:1">' + testo + '</div>' +
-      '<button type="button" aria-label="Chiudi" onclick="this.parentElement.remove()" style="flex:none;background:none;border:0;color:#fff;font-size:1.15rem;cursor:pointer;padding:0">✕</button>';
-    document.body.appendChild(b);
-    setTimeout(function(){ const x = document.getElementById('emailRientro'); if(x) x.remove(); }, 90000);
-  }catch(e){}
-}
-function emailBolletteApri(){
-  let d = document.getElementById('emailAiuto');
-  if(d){ d.remove(); }
-  /* nota 146v6c: al primo uso registro il controllo di rientro nella scheda */
-  if(!emailBolletteApri._init){
-    emailBolletteApri._init = true;
-    document.addEventListener('visibilitychange', function(){
-      if(document.visibilityState !== 'visible' || !emailBolletteApri._ts) return;
-      if(Date.now() - emailBolletteApri._ts > 15 * 60 * 1000){ emailBolletteApri._ts = 0; return; }
-      emailBolletteApri._ts = 0;
-      emailRientroAvvisa();
-    });
-  }
-  const ua = navigator.userAgent || '';
-  const mobile = /android|iphone|ipad|ipod|mobile/i.test(ua);
-  const android = /android/i.test(ua);
-  /* nota 146v6d/f: un solo pulsante primario per tutti: apre Gmail (app su
-     Android, web altrove) e COPIA la ricerca nello stesso gesto — poi il
-     cliente la incolla nella barra di ricerca di Gmail */
-  const sec = mobile
-    ? (android
-        ? '<button class="btn btn-ghost" style="width:100%;margin-top:8px" onclick="emailAiutoGmailWeb()">🌐 Oppure Gmail nel browser</button>'
-        : '<button class="btn btn-ghost" style="width:100%;margin-top:8px" onclick="emailAiutoGmailApp()">📱 Apri l\'app Gmail (se è installata)</button>')
-    : '';
-  d = document.createElement('div');
-  d.id = 'emailAiuto';
-  d.style.cssText = 'position:fixed;inset:0;z-index:9997;background:rgba(10,22,40,.62);display:flex;align-items:center;justify-content:center;padding:16px';
-  d.addEventListener('click', function(ev){ if(ev.target === d) emailAiutoChiudi(); });
-  const passo = (ic, t) => '<div style="display:flex;gap:8px;padding:3px 0"><span style="flex:none">' + ic + '</span><span style="flex:1">' + t + '</span></div>';
-  d.innerHTML = '<div style="background:#fff;border-radius:16px;padding:20px;max-width:480px;width:100%;max-height:88vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.35)">' +
-    '<h2 style="margin:0 0 6px;font-size:1.15rem">📧 La bolletta è nella tua email</h2>' +
-    '<p style="margin:0 0 14px;font-size:.9rem;color:#41594f;line-height:1.45">Le bollette arrivano quasi sempre via email: apri la posta, cerca il messaggio del tuo fornitore e <b>scarica l\'allegato PDF</b>, poi torna qui a caricarlo.</p>' +
-    '<div style="background:var(--primary-100,#eef4fb);border-radius:10px;padding:9px 12px;font-size:.84rem;margin-bottom:12px;color:#0c5a9e">💡 Questa pagina <b>resta aperta qui</b>: Gmail si apre in un\'altra scheda o nell\'app. Quando hai scaricato il PDF <b>torna su questa</b> — ti guideremo noi a caricarlo.</div>' +
-    '<button class="btn btn-primary" style="width:100%" onclick="emailAiutoApriGmail()">🔍 Apri Gmail — la ricerca «bolletta» si copia da sola, poi la incolli</button>' +
-    '<button class="btn btn-ghost" style="width:100%;margin-top:8px" onclick="emailAiutoCopiaRicerca(this)">📋 Copia di nuovo la ricerca (se non si è incollata)</button>' +
-    sec +
-    '<div style="font-weight:800;margin:14px 0 4px">📱 Sul telefono</div>' +
-    passo('1️⃣', 'Tocca <b>«Apri Gmail»</b>: la ricerca <b>si copia da sola</b> negli appunti') +
-    passo('2️⃣', 'Nella <b>barra di ricerca</b> di Gmail: <b>incolla</b> e invio (tieni premuto il campo → Incolla; se non va, scrivi «bolletta»)') +
-    passo('3️⃣', 'Apri l\'email del fornitore, <b>tieni premuto l\'allegato PDF</b> → <b>Scarica</b> (iPhone: Condividi → Salva su File)') +
-    passo('4️⃣', 'Torna qui e premi <b>«Tocca per caricare»</b>: scegli il file dai Download o dall\'app File') +
-    '<div style="font-weight:800;margin:14px 0 4px">💻 Sul computer</div>' +
-    passo('1️⃣', 'Premi <b>«Apri Gmail»</b>: si apre in una nuova scheda e la ricerca è <b>già negli appunti</b>') +
-    passo('2️⃣', 'Nella barra di ricerca <b>incolla</b> e premi invio: trovi solo le email <b>con allegato</b>') +
-    passo('3️⃣', '<b>Scarica l\'allegato PDF</b> sul computer') +
-    passo('4️⃣', 'Trascinalo qui sotto, oppure premi «Tocca per caricare» e sceglilo') +
-    '<div class="hint" style="margin-top:12px">Il pulsante qui sopra apre Gmail col filtro «solo email con allegato» + parole bolletta/fattura. Se non la trova, prova a cercare il <b>nome del tuo fornitore</b>. Se invece il gestore manda solo un <b>link</b> (senza allegato), apri quell\'email e scarica il PDF dalla pagina web, poi caricalo qui.</div>' +
-    '<div style="display:flex;gap:8px;margin-top:14px"><button class="btn btn-primary" style="flex:1" onclick="emailAiutoChiudi()">Ho capito, chiudi</button></div>' +
-    '</div>';
-  document.body.appendChild(d);
 }
 
 // PREZZI MERCATO congelati nell'HTML (iniezione del watcher): per la stima senza watcher
@@ -7607,8 +7450,8 @@ function guidaSteps(){
     st.push({ id:'bolletta', titolo:'Allega la bolletta',
       domanda:'Carica l\'ultima bolletta (foto o PDF): serve all\'ufficio.',
       hint:'La carichi una volta sola: resta nel dossier con la richiesta.',
-      html: () => (mat.usaL ? '<div class="field"><label class="fl">Bolletta LUCE (foto o PDF) <button type="button" class="btn-link" style="font-weight:600" onclick="SCANNER.apri(\'bolletta\',\'luce\')">' + scLabel('', 'Carica la bolletta') + '</button> <button type="button" class="btn-link" style="font-weight:600" onclick="emailBolletteApri()">📧 cerca nell\'email</button></label><input type="file" accept="image/*,.pdf" onchange="onBolFile(this,\'luce\')"><div class="hint" id="oBolLuceHint">Se non ce l\'hai ora, va bene: te la chiediamo in email.</div></div>' : '')
-      + (mat.usaG ? '<div class="field"><label class="fl">Bolletta GAS (foto o PDF) <button type="button" class="btn-link" style="font-weight:600" onclick="SCANNER.apri(\'bolletta\',\'gas\')">' + scLabel('', 'Carica la bolletta') + '</button> <button type="button" class="btn-link" style="font-weight:600" onclick="emailBolletteApri()">📧 cerca nell\'email</button></label><input type="file" accept="image/*,.pdf" onchange="onBolFile(this,\'gas\')"><div class="hint" id="oBolGasHint">Se non ce l\'hai ora, va bene: te la chiediamo in email.</div></div>' : '')
+      html: () => (mat.usaL ? '<div class="field"><label class="fl">Bolletta LUCE (foto o PDF) <button type="button" class="btn-link" style="font-weight:600" onclick="SCANNER.apri(\'bolletta\',\'luce\')">' + scLabel('', 'Carica la bolletta') + '</button></label><input type="file" accept="image/*,.pdf" onchange="onBolFile(this,\'luce\')"><div class="hint" id="oBolLuceHint">Se non ce l\'hai ora, va bene: te la chiediamo in email.</div></div>' : '')
+      + (mat.usaG ? '<div class="field"><label class="fl">Bolletta GAS (foto o PDF) <button type="button" class="btn-link" style="font-weight:600" onclick="SCANNER.apri(\'bolletta\',\'gas\')">' + scLabel('', 'Carica la bolletta') + '</button></label><input type="file" accept="image/*,.pdf" onchange="onBolFile(this,\'gas\')"><div class="hint" id="oBolGasHint">Se non ce l\'hai ora, va bene: te la chiediamo in email.</div></div>' : '')
       + '<div class="hint">Puoi anche saltare: ti indichiamo cosa manca nell\'email col contratto, e allegherai tutto rispondendo.</div>',
       valida: () => '' });
   }
