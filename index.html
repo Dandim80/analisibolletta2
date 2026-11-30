@@ -852,7 +852,7 @@ function vUpload(){
   return `
   ${stepsBar(2)}
   <div class="anim card">
-    <h1 class="title tit-upload">${due ? 'Carica qui sotto le tue bollette luce e gas' : 'Carica qui sotto la tua bolletta ' + (sezioni[0].tipo === 'gas' ? 'gas' : 'luce')}</h1>
+    <h1 class="title tit-upload" style="font-size:clamp(.8rem,3.8vw,1.3rem);line-height:1.2;max-width:100%">${due ? 'Carica qui sotto le tue bollette luce e gas' : 'Carica qui sotto la tua bolletta ' + (sezioni[0].tipo === 'gas' ? 'gas' : 'luce')}</h1>
 
     <div style="background:var(--primary-100,#eef4fb);border:1px solid #cfe0f5;border-radius:14px;padding:14px;margin-top:10px">
       <div style="font-weight:800;color:#0c5a9e;margin-bottom:6px;text-align:center;white-space:nowrap;font-size:clamp(.78rem,3.5vw,.95rem)">📧 Dove la trovo? Di solito arriva via email</div>
