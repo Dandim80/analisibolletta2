@@ -12852,5 +12852,37 @@ function vGuidaAz(){
   }
 })();
 </script>
+<script id="verificaVersione">
+/* nota 146v12: la pagina è un file da ~16 MB e il browser la tiene in cache a
+   lungo (GitHub Pages: max-age=600). Con una HEAD leggera (nessun corpo scaricato)
+   confronto l'ETag con quello dell'ultima visita: se è cambiato mostro un avviso
+   "C'è una versione nuova" con il pulsante Ricarica. Niente cookie, niente rete
+   pesante: solo header. */
+(function(){
+  if(!/^https?:$/.test(location.protocol)) return;   // da file:// non serve
+  try{
+    const url = location.origin + location.pathname;
+    const KEY = 'ddm_build_etag';
+    let visto = '';
+    try{ visto = localStorage.getItem(KEY) || ''; }catch(e){}
+    fetch(url, { method:'HEAD', cache:'no-store' }).then(function(r){
+      /* ETag o Last-Modified; se mancano (server interni) uso la lunghezza:
+         cambia comunque a ogni versione del file */
+      const et = r.headers.get('etag') || r.headers.get('last-modified') ||
+        (r.headers.get('content-length') ? 'len:' + r.headers.get('content-length') : '');
+      if(!et) return;
+      if(visto && visto !== et){
+        var b = document.createElement('div');
+        b.id = 'verNuova';
+        b.style.cssText = 'position:fixed;left:10px;right:10px;bottom:74px;z-index:9996;background:#0c5a9e;color:#fff;border-radius:14px;padding:12px 14px;font-size:.9rem;line-height:1.4;box-shadow:0 8px 24px rgba(0,0,0,.35);display:flex;gap:10px;align-items:center';
+        b.innerHTML = '<div style="flex:1"><b>\u{1F195} C\'è una versione nuova del sito.</b> Ricarica per vedere le ultime modifiche.</div>' +
+          '<button type="button" onclick="location.reload()" style="flex:none;background:#fff;color:#0c5a9e;border:0;border-radius:10px;padding:8px 12px;font-weight:800;cursor:pointer">Ricarica</button>';
+        document.body.appendChild(b);
+      }
+      try{ localStorage.setItem(KEY, et); }catch(e){}
+    }).catch(function(){});
+  }catch(e){}
+})();
+</script>
 </body>
 </html>
