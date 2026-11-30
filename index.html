@@ -6289,11 +6289,15 @@ function ppLinkSalvato(cell){
   return null;
 }
 // link da condividere: numero + token se verificato, altrimenti solo ?rif= (censito ma non verificato)
+/* nota 146v14: numero di versione del sito. Cambiandolo (a ogni modifica che
+   tocca titolo/anteprima) l'URL condiviso cambia → WhatsApp/Telegram/email
+   sono obbligati a rileggere l'anteprima (non mostrano quella vecchia in cache). */
+const SITO_VER = '3';
 function linkRif(cell){
   const chiave = rifChiave(cell);
   if(!chiave) return SITO_URL;
   const s = ppLinkSalvato(chiave);
-  return SITO_URL + '?rif=' + chiave + (s && s.v ? '&v=' + s.v : '');
+  return SITO_URL + '?rif=' + chiave + (s && s.v ? '&v=' + s.v : '') + '&n=' + SITO_VER;
 }
 function linkRifCorrente(){
   const cell = ((document.getElementById('ppCell') || {}).value || '').replace(/[^0-9]/g, '');
@@ -6415,7 +6419,7 @@ async function ppMandaLinkCreato(nome, email, v){
     let gia = null;
     try{ gia = JSON.parse(localStorage.getItem('ddm_pp_mail') || 'null'); }catch(e){}
     if(gia && gia.cell === cell && gia.email === String(email).toLowerCase() && (Date.now() - (gia.ts||0)) < 30*24*3600*1000) return;
-    const link = SITO_URL + '?rif=' + (cell||'') + (v ? '&v=' + v : '');
+    const link = SITO_URL + '?rif=' + (cell||'') + (v ? '&v=' + v : '') + '&n=' + SITO_VER;
     const ciao = String(nome||'').trim().split(/\s+/)[0] || '';
     const corpo = 'Ciao ' + ciao + '!\n\nEcco il TUO link personale DDM Soluzioni: aprilo dal telefono e inoltralo a chi vuoi (WhatsApp, email, social).\n\n' + link + '\n\nQuando un amico apre il link e diventa cliente, sappiamo che è merito tuo e ti spetta il Buono Amazon da 20 € (fino a 500 €).\n\nLo ritrovi anche nella pagina "Conosci DDM Soluzioni".\n\nGrazie!';
     await inviaViaGoogle('Il tuo link personale DDM Soluzioni', corpo, email, null);
