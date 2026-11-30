@@ -6299,6 +6299,7 @@ async function rifCreaLink(){
     if(!j || !j.ok || !j.v) throw new Error('risposta google');
     salva(j.v);
     rifAggiorna();
+    ppMandaLinkCreato(nome, email, j.v);   /* nota 146v10: promemoria automatico via email */
     if(st) st.innerHTML = '<div class="alert info">✓ Link verificato pronto: è legato al tuo numero, chi lo apre entra censito come mandato da te.</div>';
   }catch(e1){
     /* Google irraggiungibile: provo il watcher del PC ufficio (token identico,
@@ -6310,6 +6311,7 @@ async function rifCreaLink(){
       if(!j2 || !j2.ok || !j2.v) throw new Error('risposta watcher');
       salva(j2.v);
       rifAggiorna();
+      ppMandaLinkCreato(nome, email, j2.v);   /* nota 146v10 */
       if(st) st.innerHTML = '<div class="alert info">✓ Link verificato pronto (via PC ufficio): è legato al tuo numero.</div>';
     }catch(e2){
       try{ localStorage.removeItem('ddm_pp_link'); }catch{}
@@ -6377,6 +6379,26 @@ function mailRif(){
   const link = linkRifCorrente();
   const testo = 'Ti segnalo DDM Soluzioni: carichi la bolletta e vedi subito le offerte luce e gas con il risparmio stimato. Gratis e senza impegno.\n\n' + link + '\n\nDDM Soluzioni';
   location.href = 'mailto:?subject=' + encodeURIComponent('DDM Soluzioni — guarda quanto puoi risparmiare sulla bolletta') + '&body=' + encodeURIComponent(testo);
+}
+/* nota 146v10: appena il link viene creato lo mandiamo noi all'email del
+   segnalatore (promemoria automatico): non deve ricordarsi di cliccare "Invia
+   via email". Una sola volta per numero+email (30 gg), per non spammather. */
+async function ppMandaLinkCreato(nome, email, v){
+  try{
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(email||''))) return;
+    const cell = rifChiave((document.getElementById('ppCell') || {}).value || '');
+    const chiave = cell || String(v || '');
+    let gia = null;
+    try{ gia = JSON.parse(localStorage.getItem('ddm_pp_mail') || 'null'); }catch(e){}
+    if(gia && gia.cell === cell && gia.email === String(email).toLowerCase() && (Date.now() - (gia.ts||0)) < 30*24*3600*1000) return;
+    const link = SITO_URL + '?rif=' + (cell||'') + (v ? '&v=' + v : '');
+    const ciao = String(nome||'').trim().split(/\s+/)[0] || '';
+    const corpo = 'Ciao ' + ciao + '!\n\nEcco il TUO link personale DDM Soluzioni: aprilo dal telefono e inoltralo a chi vuoi (WhatsApp, email, social).\n\n' + link + '\n\nQuando un amico apre il link e diventa cliente, sappiamo che è merito tuo e ti spetta il Buono Amazon da 20 € (fino a 500 €).\n\nLo ritrovi anche nella pagina "Conosci DDM Soluzioni".\n\nGrazie!';
+    await inviaViaGoogle('Il tuo link personale DDM Soluzioni', corpo, email, null);
+    try{ localStorage.setItem('ddm_pp_mail', JSON.stringify({ cell, email: String(email).toLowerCase(), ts: Date.now() })); }catch(e){}
+    const st = document.getElementById('ppLinkStato');
+    if(st) st.innerHTML = '<div class="alert info">✓ Link verificato e <b>mandato alla tua email</b> (' + ordEsc(email) + '): aprilo dal telefono e inoltralo a chi vuoi.</div>';
+  }catch(e){ /* se l'invio fallisce il link resta: lo si può mandare col bottone */ }
 }
 function rifTag(){ const r = rifAttuale(); return r ? ' [rif:' + r + ']' : ''; }
 function ppTogli(btn){ const r = btn.closest('div'); const box = document.getElementById('ppList'); if (box && box.querySelectorAll('.ppIn').length > 1 && r) r.remove(); }
