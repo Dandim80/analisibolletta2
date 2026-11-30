@@ -866,8 +866,8 @@ function vUpload(){
 
     <div class="dropzone" id="dz-bolletta" style="margin-top:10px" onclick="$('#dzf-bolletta').click()">
       <div class="icon">📄</div>
-      <strong>Tocca per caricare la bolletta</strong>
-      <span>${due ? 'prima la Luce poi il Gas — ' : ''}PDF, JPG o PNG — oppure trascina qui</span>
+      <strong>${due ? 'Tocca per caricare, una alla volta, le tue bollette di luce e gas' : 'Tocca per caricare la bolletta'}</strong>
+      <span>${due ? 'prima la Luce, poi il Gas — ' : ''}PDF, JPG o PNG — oppure trascina qui</span>
       <input id="dzf-bolletta" type="file" accept=".pdf,.jpg,.jpeg,.png,image/*" multiple>
     </div>
     <div id="files-bolletta"></div>
