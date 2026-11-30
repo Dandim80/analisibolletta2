@@ -6061,7 +6061,7 @@ function vInvita(){
   const ppLinkOk = (() => { try { const p = JSON.parse(localStorage.getItem('ddm_pp_link') || 'null'); return !!(p && p.v); } catch (e) { return false; } })();
   return `
   <div class="anim">
-    <h1 class="title">Conosci DDM Soluzioni</h1>
+    <h1 class="title">Fai conoscere PAGOTROPPO.IT</h1>
     <p class="sub">Fai conoscere il portale a colleghi, amici e parenti: quando diventa cliente risparmiando sui suoi contratti, per te un Buono Amazon da 20 €.</p>
     <div class="card" style="margin-top:14px;text-align:center;background:linear-gradient(135deg,#fff6dd,#ffe9b8);border-color:#ffd166">
       <div class="bonus-tit">🎁 Per ogni amico che diventa cliente risparmiando sui suoi contratti di casa, per te un <b>Buono Amazon da 20 €</b>!</div>
@@ -6285,7 +6285,7 @@ async function ppMandaLinkCreato(nome, email, v){
     if(gia && gia.cell === cell && gia.email === String(email).toLowerCase() && (Date.now() - (gia.ts||0)) < 30*24*3600*1000) return;
     const link = SITO_URL + '?rif=' + (cell||'') + (v ? '&v=' + v : '') + '&n=' + SITO_VER;
     const ciao = String(nome||'').trim().split(/\s+/)[0] || '';
-    const corpo = 'Ciao ' + ciao + '!\n\nEcco il TUO link personale DDM Soluzioni: aprilo dal telefono e inoltralo a chi vuoi (WhatsApp, email, social).\n\n' + link + '\n\nQuando un amico apre il link e diventa cliente, sappiamo che è merito tuo e ti spetta il Buono Amazon da 20 € (fino a 500 €).\n\nLo ritrovi anche nella pagina "Conosci DDM Soluzioni".\n\nGrazie!';
+    const corpo = 'Ciao ' + ciao + '!\n\nEcco il TUO link personale PAGOTROPPO.IT: aprilo dal telefono e inoltralo a chi vuoi (WhatsApp, email, social).\n\n' + link + '\n\nQuando un amico apre il link e diventa cliente, sappiamo che è merito tuo e ti spetta il Buono Amazon da 20 € (fino a 500 €).\n\nLo ritrovi anche nella pagina "Fai conoscere PAGOTROPPO.IT".\n\nGrazie!';
     await inviaViaGoogle('Il tuo link personale DDM Soluzioni', corpo, email, null);
     try{ localStorage.setItem('ddm_pp_mail', JSON.stringify({ cell, email: String(email).toLowerCase(), ts: Date.now() })); }catch(e){}
     const st = document.getElementById('ppLinkStato');
