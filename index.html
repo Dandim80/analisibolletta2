@@ -6952,6 +6952,31 @@ function comuneDaCodCat(codCat){
   }).catch(() => {});
   return '';
 }
+/* nota 146v7: dal CF si deducono ANCHE comune e data di nascita. Prima li
+   compilava solo la lettura della bolletta: se il cliente digitava il CF a mano
+   restavano vuoti (l'hint diceva "vengono compilati da soli" ma non era vero).
+   Non sovrascrivo MAI un valore già scritto a mano. */
+function cfDatiNascita(cfB){
+  const n = cfNascita(cfB);
+  if(!n) return null;
+  const codCat = String(cfB || '').toUpperCase().replace(/\s/g, '').slice(11, 15);
+  return { natoIl: n.data, natoA: comuneDaCodCat(codCat), codCat: codCat };
+}
+function cfAutoNascita(chi, idA, idIl){
+  try{
+    const i = chi === 'intestatario2' ? state.ordine.intestatario2 : state.ordine.intestatario;
+    if(!i || !cfPlausibile(i.cf)) return;
+    const d = cfDatiNascita(i.cf);
+    if(!d) return;
+    let fatto = false;
+    if(!String(i.natoIl || '').trim() && d.natoIl){ i.natoIl = d.natoIl; fatto = true; }
+    if(!String(i.natoA || '').trim() && d.natoA){ i.natoA = d.natoA; fatto = true; }
+    const eA = document.getElementById(idA), eI = document.getElementById(idIl);
+    if(eA && i.natoA) eA.value = i.natoA;
+    if(eI && i.natoIl) eI.value = i.natoIl;
+    if(fatto && typeof toast === 'function') toast('Data e comune di nascita compilati dal codice fiscale: controllali');
+  }catch(e){}
+}
 /* risolutore cognome/nome via CF (dal progetto volture): prova tutti gli split
    del nome e tiene quello le cui 6 lettere combaciano col codice */
 const ddmCfPartCognome = s => { const c = String(s || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z]/g, ''); const cons = c.replace(/[AEIOU]/g, ''), voc = c.replace(/[^AEIOU]/g, ''); return ((cons + voc + 'XXX').slice(0, 3)); };
@@ -7347,8 +7372,8 @@ function guidaSteps(){
     hint: cfPlausibile(i.cf)
       ? ('✓ Letto dalla bolletta e verificato in locale. ' + (comuneDaCodCat(String(i.cf || '').slice(11, 15)) ? 'Comune di nascita: ' + ordEsc(comuneDaCodCat(String(i.cf).slice(11, 15))) : 'Cod. comune di nascita: ' + ordEsc(String(i.cf).slice(11, 15))))
       : 'Es. RSSMRA80A01H501U: verifico anche la cifra di controllo.',
-    html: () => '<div class="field"><label class="fl">Codice fiscale</label><input value="' + ordEsc(i.cf) + '" placeholder="Es. RSSMRA80A01H501U" oninput="state.ordine.intestatario.cf=this.value.toUpperCase()"></div>'
-      + '<div class="field-row"><div class="field"><label class="fl">Nato a (comune di nascita)</label><input value="' + ordEsc(i.natoA || '') + '" placeholder="Comune di nascita" oninput="state.ordine.intestatario.natoA=this.value.toUpperCase()"></div><div class="field"><label class="fl">Data di nascita</label><input value="' + ordEsc(i.natoIl || '') + '" placeholder="GG/MM/AAAA" oninput="state.ordine.intestatario.natoIl=this.value"></div></div>',
+    html: () => '<div class="field"><label class="fl">Codice fiscale</label><input value="' + ordEsc(i.cf) + '" placeholder="Es. RSSMRA80A01H501U" oninput="state.ordine.intestatario.cf=this.value.toUpperCase();cfAutoNascita(\'intestatario\',\'wNatoA\',\'wNatoIl\')"></div>'
+      + '<div class="field-row"><div class="field"><label class="fl">Nato a (comune di nascita)</label><input id="wNatoA" value="' + ordEsc(i.natoA || '') + '" placeholder="Comune di nascita" oninput="state.ordine.intestatario.natoA=this.value.toUpperCase()"></div><div class="field"><label class="fl">Data di nascita</label><input id="wNatoIl" value="' + ordEsc(i.natoIl || '') + '" placeholder="GG/MM/AAAA" oninput="state.ordine.intestatario.natoIl=this.value"></div></div>',
     valida: () => !cfValido(i.cf) ? 'Codice fiscale non valido (verifico anche la cifra di controllo): riscrivilo.' : '' });
   st.push({ id:'contatti', titolo:'Come ti contatto?',
     domanda:'Email e cellulare: la pratica da firmare arriva via email, l\'ufficio ti chiama al cellulare.',
@@ -7665,7 +7690,7 @@ function vOrdine(){
     </div>
     <div class="row-3">
       <div class="field"><label class="fl" for="oCF">Codice fiscale dell'intestatario</label>
-      <input id="oCF" value="${ordEsc(i.cf)}" placeholder="Es. RSSMRA80A01H501U" oninput="state.ordine.intestatario.cf=this.value.toUpperCase()">
+      <input id="oCF" value="${ordEsc(i.cf)}" placeholder="Es. RSSMRA80A01H501U" oninput="state.ordine.intestatario.cf=this.value.toUpperCase();cfAutoNascita('intestatario','oNatoA','oNatoIl')">
       <div class="hint">${cfPlausibile(i.cf) ? '✓ Letto dalla bolletta e verificato in locale. ' + (comuneDaCodCat(String(i.cf || '').slice(11, 15)) ? 'Comune di nascita: ' + ordEsc(comuneDaCodCat(String(i.cf).slice(11, 15))) : 'Cod. comune di nascita: ' + ordEsc(String(i.cf).slice(11, 15))) : 'Verificato in locale (checksum + data di nascita). Se la bolletta lo porta si compila da solo.'}</div></div>
       <div class="field"><label class="fl" for="oNatoA">Nato a (comune di nascita)</label>
         <input id="oNatoA" value="${ordEsc(i.natoA || '')}" placeholder="Comune di nascita" oninput="state.ordine.intestatario.natoA=this.value.toUpperCase()"></div>
@@ -7702,7 +7727,7 @@ function vOrdine(){
     </div>
     <div class="row-3">
       <div class="field"><label class="fl" for="o2CF">Codice fiscale</label>
-      <input id="o2CF" value="${ordEsc(state.ordine.intestatario2.cf)}" placeholder="Es. RSSMRA80A01H501U" oninput="state.ordine.intestatario2.cf=this.value.toUpperCase()"></div>
+      <input id="o2CF" value="${ordEsc(state.ordine.intestatario2.cf)}" placeholder="Es. RSSMRA80A01H501U" oninput="state.ordine.intestatario2.cf=this.value.toUpperCase();cfAutoNascita('intestatario2','o2NatoA','o2NatoIl')"></div>
       <div class="field"><label class="fl" for="o2NatoA">Nato a (comune di nascita)</label>
         <input id="o2NatoA" value="${ordEsc(state.ordine.intestatario2.natoA || '')}" placeholder="Comune di nascita" oninput="state.ordine.intestatario2.natoA=this.value.toUpperCase()"></div>
       <div class="field"><label class="fl" for="o2NatoIl">Data di nascita</label>
