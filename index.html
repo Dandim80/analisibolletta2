@@ -456,9 +456,17 @@ const REVIEWS_URL = 'https://www.google.com/search?sca_esv=d56ac8f1b03a4dc8&rlz=
 
 /* Sito pubblico per il passaparola: il link personale è SITO_URL + ?rif=<numero WhatsApp di chi invita>
    (chi apre il link viene censito come segnalato da quel numero, anche nei payload al watcher).
-   Link pubblico: GitHub Pages dandim80.github.io/analisibolletta2 — il token di verifica
-   del link arriva dal watcher (POST /rif-nuovo) quando è raggiungibile. */
-const SITO_URL = 'https://dandim80.github.io/analisibolletta2/';
+   Link pubblico: https://www.pagotroppo.it/ (ex GitHub Pages dandim80.github.io/analisibolletta2) —
+   il token di verifica del link arriva dal watcher (POST /rif-nuovo) quando è raggiungibile.
+   nota 146v8: se la pagina è servita da un altro dominio (o da file://) uso quello,
+   così il link condiviso è sempre quello vero. */
+const SITO_URL = (function(){
+  try{
+    const h = location.hostname || '';
+    if(/^https?:$/.test(location.protocol) && h && !/github\.io$/i.test(h)) return location.origin + '/';
+  }catch(e){}
+  return 'https://www.pagotroppo.it/';
+})();
 
 const state = {
   utenza: null,            // 'luce' | 'gas' | 'entrambi'
