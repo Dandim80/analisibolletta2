@@ -883,7 +883,6 @@ function vUpload(){
         Se il gestore manda solo un <b>link</b>, apri l'email e scarica il PDF dalla sua pagina.
       </div>
     </div>
-    <div class="alert info bx-alert">📸 <b>La foto della bolletta spesso non basta:</b> il sistema non riesce a leggere tutti i dati necessari per la stima. <b>Allega il PDF digitale</b> (quello che ricevi via email) per avere una stima corretta.</div>
 
     <div class="dropzone" id="dz-bolletta" style="margin-top:10px" onclick="$('#dzf-bolletta').click()">
       <div class="icon">📄</div>
@@ -891,6 +890,7 @@ function vUpload(){
       <span>${due ? 'prima la Luce, poi il Gas — ' : ''}PDF, JPG o PNG — oppure trascina qui</span>
       <input id="dzf-bolletta" type="file" accept=".pdf,.jpg,.jpeg,.png,image/*" multiple>
     </div>
+    <div style="margin-top:10px;text-align:center"><button class="sc-link-mail" onclick="SCT.apri()">📧 Preferisci il PC? Clicca qui: ti mandiamo il link del portale via email</button></div>
     <div id="files-bolletta"></div>
     <div id="upErr"></div>
     <div class="alert info">Per le aziende puoi caricare fino a 10 bollette per utenza (10 POD luce e 10 PDR gas).</div>
