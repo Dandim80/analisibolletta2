@@ -10582,7 +10582,7 @@ async function preCaricaLibrerie(){
 /* ---------- SESSIONE nel browser (localStorage) ----------
    Bollette, analisi e scelte restano sul dispositivo: se il cliente chiude
    la pagina e torna, il test riparte DIRETTO dalla pagina delle offerte
-   con tutto già pronto. Vale 7 giorni; «Ricomincia» cancella tutto. */
+   con tutto già pronto. Vale 30 giorni; «Ricomincia» cancella tutto. */
 async function riprendiFile(){
   try{ var n = await idbRiprendi(); if(n > 0){ try{ render(VIEW); }catch(e){} } }catch(e){}
 }
@@ -10659,7 +10659,7 @@ function riprendiStato(){
     if(!raw) return 0;
     const p = JSON.parse(raw);
     if(!p || !p.stato || !p.stato.analisi) return 0;
-    if(Date.now() - (p.t || 0) > 7 * 86400000) return 0;   // una settimana, poi si riparte puliti
+    if(Date.now() - (p.t || 0) > 30 * 86400000) return 0;   // una settimana, poi si riparte puliti
     const st = p.stato;
     for(const k of Object.keys(state)) delete state[k];
     Object.assign(state, JSON.parse(JSON.stringify(STATE_INI)));
@@ -12248,7 +12248,7 @@ function scParseVisura(testo){
 <script id="scSesJs">
 /* =====================================================================
    v5.8 — Continuità telefono → PC (link via email) + compressione allegati
-   Il pacchetto sta su Google (token casuale, 7 giorni, 1 uso).
+   Il pacchetto sta su Google (token casuale, 30 giorni).
    ===================================================================== */
 function scAlleatiBase64(file){
   return new Promise(function (res) {
@@ -12406,7 +12406,7 @@ async function scInviaLink(){
     var j = null;
     try { j = await r.json(); } catch (e) {}
     if (j && j.ok) {
-      if (msg) msg.innerHTML = '✅ <b>Fatto.</b> Controlla la email: il link apre la tua richiesta sull\'altro dispositivo (vale 7 giorni, si apre una volta sola).';
+      if (msg) msg.innerHTML = '✅ <b>Fatto.</b> Controlla la email: il link apre la tua richiesta sull\'altro dispositivo (vale 30 giorni).';
       if (btn) { btn.disabled = false; btn.textContent = 'Manda di nuovo'; }
       try { if (typeof toast === 'function') toast('Link mandato a ' + mail); } catch (e) {}
     } else {
