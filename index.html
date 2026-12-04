@@ -6280,14 +6280,14 @@ function rifLinkPronto(){
 // inoltro ad altri: chat picker di WhatsApp con il messaggio già pronto
 function shareRif(){
   if(!rifLinkPronto()) return;
-  const text = 'Ti segnalo DDM Soluzioni: carichi la bolletta e vedi subito le offerte luce e gas con il risparmio stimato. Gratis e senza impegno. ' + linkRifCorrente();
+  const text = 'Ciao! Ti giro link a Pagotroppo.it, l\'ho testato anche io: carichi le tue bollette e vedi subito se e quanto puoi risparmiare su luce e gas, gratis ovviamente. Provalo! ' + linkRifCorrente();
   window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
 }
 /* nota 146p: invio via email del link a chi vuoi (scelta del destinatario nel client di posta) */
 function mailRif(){
   if(!rifLinkPronto()) return;
   const link = linkRifCorrente();
-  const testo = 'Ti segnalo DDM Soluzioni: carichi la bolletta e vedi subito le offerte luce e gas con il risparmio stimato. Gratis e senza impegno.\n\n' + link + '\n\nDDM Soluzioni';
+  const testo = 'Ciao! Ti giro link a Pagotroppo.it, l\'ho testato anche io: carichi le tue bollette e vedi subito se e quanto puoi risparmiare su luce e gas, gratis ovviamente. Provalo! ' + link + '\n\nPagotroppo.it';
   location.href = 'mailto:?subject=' + encodeURIComponent('DDM Soluzioni — guarda quanto puoi risparmiare sulla bolletta') + '&body=' + encodeURIComponent(testo);
 }
 /* nota 146v10: appena il link viene creato lo mandiamo noi all'email del
