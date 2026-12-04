@@ -936,6 +936,13 @@ function badgeVincolo(v){
       + (gar ? ' garantite per ' + gar + ' mesi' : '') + '">⏳ vincolo ' + mes + ' mesi'
       + (gar ? ' · prezzo garantito' : '') + (v.penale ? ' · penale se esci' : '') + '</span>';
   }
+  /* nota 146v6.3d: molte CTE a prezzo fisso (es. Eni/Plenitude TREND) hanno
+     garanzia_mesi valorizzato ma mesi=0: senza questo ramo non compariva
+     nessun badge "prezzo fisso N mesi" (segnalazione 29/11). */
+  if(!mes && gar){
+    return '<span class="badge" style="background:#fff4e0;color:#8a5a00" title="Prezzo fisso e commercializzazione invariabili per ' + gar + ' mesi dalla data di attivazione">⏳ prezzo fisso ' + gar + ' mesi'
+      + (v.penale ? ' · penale se esci' : '') + '</span>';
+  }
   /* la garanzia di prezzo NON è un vincolo per il cliente: info in dettaglio, nessun badge */
   return '';
 }
