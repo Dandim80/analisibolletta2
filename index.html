@@ -4887,19 +4887,26 @@ function offertePerGestore(){
     /* nota 146v3: le altre CTE del gestore diventano card proprie, sempre
        ordinate per convenienza. nota 146v3b: famiglia con entrambe le materie →
        CARD ACCOPPIATA (es. FIX 36 PRO luce + FIX 36 PRO gas); famiglie a una
-       materia sola → scheda singola (utile per le aziende e per l'utenza unica). */
+       materia sola → scheda singola (utile per le aziende e per l'utenza unica).
+       nota 146v6.4: limite di 3 card per gestore (main + 2 alternative), come
+       gia' fa la vista privato: Enel Corporate ne aveva 7 e occupava la lista.
+       Le altre restano nel conteggio di "Mostra tutte le N offerte". */
     const usate = new Set([nomeL, nomeG].filter(Boolean));
+    let altMesse = 0;
     for(const f of Object.keys(byFam)){
+      if(altMesse >= 2) break;
       const e = byFam[f];
       if(usaL && usaG && e.luce && e.gas){
         if(usate.has(pulisciCte(e.luce.nomeCte)) || usate.has(pulisciCte(e.gas.nomeCte))) continue;  // famiglia già nella card principale
         out.push(faiAccoppiata(e, f));
+        altMesse++;
       } else {
         const o = usaG && e.gas ? e.gas : (e.luce || e.gas);
         if(!o) continue;
         if(usate.has(pulisciCte(o.nomeCte || ''))) continue;
         const alt = Object.assign({}, o, { __tot_max_imp: risparmioOfferta(o).tot_max_imp });
         out.push(alt);
+        altMesse++;
       }
     }
   }
