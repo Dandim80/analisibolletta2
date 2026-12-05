@@ -4888,25 +4888,20 @@ function offertePerGestore(){
        ordinate per convenienza. nota 146v3b: famiglia con entrambe le materie →
        CARD ACCOPPIATA (es. FIX 36 PRO luce + FIX 36 PRO gas); famiglie a una
        materia sola → scheda singola (utile per le aziende e per l'utenza unica).
-       nota 146v6.4: limite di 3 card per gestore (main + 2 alternative), come
-       gia' fa la vista privato: Enel Corporate ne aveva 7 e occupava la lista.
-       Le altre restano nel conteggio di "Mostra tutte le N offerte". */
+       nota 146v6.4: qui restano TUTTE (servono al conteggio e a "Mostra tutte");
+       la vista ridotta tiene solo la MIGLIORE per gestore (vedi offerte-view). */
     const usate = new Set([nomeL, nomeG].filter(Boolean));
-    let altMesse = 0;
     for(const f of Object.keys(byFam)){
-      if(altMesse >= 2) break;
       const e = byFam[f];
       if(usaL && usaG && e.luce && e.gas){
         if(usate.has(pulisciCte(e.luce.nomeCte)) || usate.has(pulisciCte(e.gas.nomeCte))) continue;  // famiglia già nella card principale
         out.push(faiAccoppiata(e, f));
-        altMesse++;
       } else {
         const o = usaG && e.gas ? e.gas : (e.luce || e.gas);
         if(!o) continue;
         if(usate.has(pulisciCte(o.nomeCte || ''))) continue;
         const alt = Object.assign({}, o, { __tot_max_imp: risparmioOfferta(o).tot_max_imp });
         out.push(alt);
-        altMesse++;
       }
     }
   }
@@ -5080,7 +5075,21 @@ function vOfferte(){
      privato/business resta quello di offerteCompatibili(). */
   const orderedAll = offertePerGestore().slice().sort((a, b) => (punteggioOfferta(a) - punteggioOfferta(b)));
   const ordered = state.mostraTutte ? orderedAll : orderedAll.filter(o => haStima ? (o.__tot_max_imp || 0) > 0 : true);
-  let list = state.mostraTutte ? ordered : ordered.slice(0, nMostrate);
+  /* nota 146v6.4: la vista ridotta tiene UNA sola card per gestore (la migliore
+     per risparmio): Enel Corporate ne aveva 7 e occupava tutta la lista. Le altre
+     restano visibili con "Mostra tutte le N offerte in vigore". */
+  const unaPerGestore = arr => {
+    const visti = new Set();
+    const out = [];
+    for(const o of arr){
+      const k = normGest(o.gestore);
+      if(visti.has(k)) continue;
+      visti.add(k);
+      out.push(o);
+    }
+    return out;
+  };
+  let list = state.mostraTutte ? ordered : unaPerGestore(ordered).slice(0, nMostrate);
   /* MIX FRA GESTORI (aziende, 15/11): per un'azienda con luce e gas la
      combinazione migliore spesso è luce da un gestore e gas da un altro —
      nessuna card per gestore può mostrarla. I candidati sono le CTE
@@ -5242,7 +5251,7 @@ ${list.map((o,ix)=>{
     </div>`; }).join('')}
     </div>
 
-    ${!state.mostraTutte && orderedAll.length > Math.min(ordered.length, nMostrate) ? `<button class="btn btn-primary" style="margin-top:14px" onclick="state.mostraTutte = true; render('offerte-view')">Mostra tutte le ${orderedAll.length} offerte in vigore</button>` : ''}
+    ${!state.mostraTutte && orderedAll.length > list.length ? `<button class="btn btn-primary" style="margin-top:14px" onclick="state.mostraTutte = true; render('offerte-view')">Mostra tutte le ${orderedAll.length} offerte in vigore</button>` : ''}
 
     ${state.ripresaT ? `<div class="alert info" style="margin-top:14px">Bentornato: il test del <b>${dF(new Date(state.ripresaT).toISOString().slice(0, 10))}</b> è ancora qui, già pronto con analisi e offerte. Se provi altre bollette o ricominci da zero, il bottone qui sotto tutto cancella.</div>` : ''}
     <div class="alert info" style="margin-top:14px">✓ <b>Verifica reale</b>: ${nGestori} gestori censiti dal nostro ufficio e aggiornati il ${state.regAggiornato ? dF(state.regAggiornato.slice(0, 10)) : 'oggi'} — le prime ${Math.min(5, ordered.length)} sono le più convenienti per te.<br>⚠ <b>Attenzione ai tempi</b>: le CTE sono promozioni a tempo — la compagnia può modificarle o ritirarle in anticipo senza preavviso (fine promozione o esaurimento dei volumi). Se ti interessa: <b>completa la richiesta ora</b>, o al più presto — qui sotto, o fatti inviare il riepilogo via email.</div>
