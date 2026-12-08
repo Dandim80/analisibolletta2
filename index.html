@@ -4100,7 +4100,7 @@ function mappaRegistro(reg){
   for(const o of out){
     /* chiave dedup comprensiva del NETTO: due CTE col stesso prezzo pieno ma
        sconti diversi (es. Eni «SMART» 30% vs «BASE» 5%) NON sono doppioni */
-    const chi = o.gestore + '|' + (o.combinata ? 'comb' : (o.materia_solo || '') + '|' + ((o.prezzo_kwh || o.prezzo_smc || 0).toFixed(4)) + '|' + ((o.luceSpread || o.gasSpread || 0).toFixed(4)) + '|' + ((o.netto_kwh || o.netto_smc || 0).toFixed(4)) + '|' + ((o.netto_dom_kwh || o.netto_dom_smc || 0).toFixed(4)));
+    const chi = o.gestore + '|' + (o.cluster || '') + '|' + (o.combinata ? 'comb' : (o.materia_solo || '') + '|' + ((o.prezzo_kwh || o.prezzo_smc || 0).toFixed(4)) + '|' + ((o.luceSpread || o.gasSpread || 0).toFixed(4)) + '|' + ((o.netto_kwh || o.netto_smc || 0).toFixed(4)) + '|' + ((o.netto_dom_kwh || o.netto_dom_smc || 0).toFixed(4)));
     if(viste.has(chi)) continue;
     viste.add(chi);
     fin.push(o);
@@ -4132,7 +4132,7 @@ function mappaRegistro(reg){
     for(const o of ferma){
       /* chiave dedup comprensiva del NETTO: due CTE col stesso prezzo pieno ma
          sconti diversi (es. Eni «SMART» 30% vs «BASE» 5%) NON sono doppioni */
-      const chi = o.gestore + '|' + (o.combinata ? 'comb' : (o.materia_solo || '') + '|' + ((o.prezzo_kwh || o.prezzo_smc || 0).toFixed(4)) + '|' + ((o.luceSpread || o.gasSpread || 0).toFixed(4)) + '|' + ((o.netto_kwh || o.netto_smc || 0).toFixed(4)) + '|' + ((o.netto_dom_kwh || o.netto_dom_smc || 0).toFixed(4)));
+      const chi = o.gestore + '|' + (o.cluster || '') + '|' + (o.combinata ? 'comb' : (o.materia_solo || '') + '|' + ((o.prezzo_kwh || o.prezzo_smc || 0).toFixed(4)) + '|' + ((o.luceSpread || o.gasSpread || 0).toFixed(4)) + '|' + ((o.netto_kwh || o.netto_smc || 0).toFixed(4)) + '|' + ((o.netto_dom_kwh || o.netto_dom_smc || 0).toFixed(4)));
       if(viste.has(chi)) continue;
       viste.add(chi);
       fin.push(o);
@@ -4783,7 +4783,7 @@ function offertePerGestore(){
        testato e funziona con la card "Mix migliore"). */
     const PRIV_DUALE = state.cliente !== 'azienda' && usaL && usaG;
     const pulisciCte = s => String(s || '').replace(/\.pdf$/i, '').replace(/-CTE-\d{4}-\d{2}-\d{2}$/i, '');
-    const fam = s => pulisciCte(s).replace(/\b(luce|gas)\b/gi, '').replace(/_PENALE$/i, '').replace(/\s+/g, ' ').trim();
+    const fam = s => pulisciCte(s).replace(/luce\s+e\s+gas/gi, '').replace(/\b(luce|gas)\b/gi, '').replace(/_PENALE$/i, '').replace(/\s+/g, ' ').replace(/^\s*[-–]\s*|\s*[-–]\s*$/g, '').trim();
     const byFam = {};
     for(const o of g){
       const f = fam(o.nomeCte || '');
@@ -4817,13 +4817,26 @@ function offertePerGestore(){
          nota 146v5: niente elenco completo di tutte le famiglie — troppa confusione. */
       const coppie = Object.keys(byFam)
         .filter(f => byFam[f].luce && byFam[f].gas)
-        .map(f => faiAccoppiata(byFam[f], f))
+        .map(f => faiAccoppiata(byFam[f], f));
+      /* nota 146v7: oltre alla coppia della stessa famiglia, si valuta la coppia
+         MISTA (miglior luce + miglior gas dello stesso gestore). Serve alle nuove
+         CTE mono-materia di prodotti diversi (es. SINERGY luce FIX ED 24M + gas
+         FIX GD): prima restavano invisibili al privato con entrambe le bollette.
+         Le due CTE sono sempre citate nel sottotitolo della card. */
+      const luceB = g.filter(o => o.luce).sort((a, b) => ordFascia(a, b, 'lmax_imp'))[0];
+      const gasB = g.filter(o => o.gas).sort((a, b) => ordFascia(a, b, 'gmax_imp'))[0];
+      if(luceB && gasB && fam(luceB.nomeCte || '') !== fam(gasB.nomeCte || '')){
+        const mx = faiAccoppiata({ luce: luceB, gas: gasB }, '');
+        mx.nomeCte = fam(luceB.nomeCte || '') + ' + ' + fam(gasB.nomeCte || '');
+        coppie.push(mx);
+      }
+      const coppieOk = coppie
         .filter(a => !outFasci(a))
         .sort((a, b) => (b.__tot_max_imp || 0) - (a.__tot_max_imp || 0));
-      if(coppie.length){
-        const scelte = [coppie[0]];
-        if(coppie[0].solo_rid){
-          const noRid = coppie.find(a => !a.solo_rid);
+      if(coppieOk.length){
+        const scelte = [coppieOk[0]];
+        if(coppieOk[0].solo_rid){
+          const noRid = coppieOk.find(a => !a.solo_rid);
           if(noRid) scelte.push(noRid);
         }
         for(const a of scelte) out.push(a);
