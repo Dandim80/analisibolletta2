@@ -3423,6 +3423,13 @@ function analisiCompletaBrowser(parti){
     if((u === 'luce' || u === 'entrambi') && !luce) luce = stimaMediaMateria('luce');
     if((u === 'gas' || u === 'entrambi') && !gas) gas = stimaMediaMateria('gas');
   }
+  /* nota 153: bolletta LEGGIBILE ma senza i consumi (il PDF riporta solo i prezzi o gli
+     importi). Con consumo 0 il risparmio di ogni offerta vale 0 e la pagina offerte resta
+     senza card ("Le offerte si stanno aggiornando"): si usa il consumo medio italiano e
+     la scheda lo dichiara con "(consumi medi)". Il prezzo resta quello letto. */
+  let consumiMedi = false;
+  if(luce && !(luce.consumo_anno > 0) && luce.prezzo_attuale_kwh > 0){ luce.consumo_anno = 2700; luce.__consumo_medio = true; consumiMedi = true; }
+  if(gas && !(gas.consumo_anno > 0) && gas.prezzo_attuale_smc > 0){ gas.consumo_anno = 1400; gas.__consumo_medio = true; consumiMedi = true; }
   // ALLA CADENZA: offerta fissa già scaduta → il gestore passa a variabile.
   // Fisso IN SCADENZA (entro 92 gg, statoContratto): stesso trattamento — in mancanza
   // di una comunicazione del gestore al cliente, al termine delle condizioni torna variabile.
@@ -3490,6 +3497,7 @@ function analisiCompletaBrowser(parti){
     gestore_attuale: gestoriAttuali[0] || '',
     gestori_materia: { luce: luce && luce.gestore || '', gas: gas && gas.gestore || '' },
     motivo_nc: motivoNC,
+    indicativo: consumiMedi,
     consumi_stimati: { luce: !!(luce && luce.consumo_anno), gas: !!(gas && gas.consumo_anno) },
     migliore: (stime.length > 0 && stime[0].totale_max > 0) ? stime[0] : null
   };
@@ -5159,6 +5167,12 @@ function vOfferte(){
      privato/business resta quello di offerteCompatibili(). */
   const orderedAll = offertePerGestore().slice().sort((a, b) => (punteggioOfferta(a) - punteggioOfferta(b)));
   const ordered = state.mostraTutte ? orderedAll : orderedAll.filter(o => haStima ? (o.__tot_max_imp || 0) > 0 : true);
+  /* nota 154: con la bolletta già conveniente (o con tutte le coppie fuori fascia) il
+     filtro di convenienza azzera la lista e la pagina sembrava vuota ("le offerte si
+     stanno aggiornando"). In quel caso si mostrano comunque le card in ordine di
+     risparmio, dichiarando che nessuna è più conveniente delle condizioni attuali. */
+  const nessunaConveniente = !state.mostraTutte && haStima && orderedAll.length > 0 && ordered.length === 0;
+  const orderedView = nessunaConveniente ? orderedAll : ordered;
   /* nota 146v6.4: la vista ridotta tiene UNA sola card per gestore (la migliore
      per risparmio): Enel Corporate ne aveva 7 e occupava tutta la lista. Le altre
      restano visibili con "Mostra tutte le N offerte in vigore". */
@@ -5173,7 +5187,7 @@ function vOfferte(){
     }
     return out;
   };
-  let list = state.mostraTutte ? ordered : unaPerGestore(ordered).slice(0, nMostrate);
+  let list = state.mostraTutte ? orderedView : unaPerGestore(orderedView).slice(0, nMostrate);
   /* MIX FRA GESTORI (aziende, 15/11): per un'azienda con luce e gas la
      combinazione migliore spesso è luce da un gestore e gas da un altro —
      nessuna card per gestore può mostrarla. I candidati sono le CTE
@@ -5264,6 +5278,7 @@ function vOfferte(){
     ${pool.nota ? `<div class="alert info">${pool.nota}</div>` : ''}
     ${state.offertaScelta ? `<div class="alert info">✅ Offerta selezionata: <b>${ordEsc(state.offertaScelta)}</b>${state.offertaSceltaCte ? ' — <span style="font-size:.8rem">' + ordEsc(state.offertaSceltaCte) + '</span>' : ''}. La card completa è nella lista qui sotto, evidenziata con il badge <b>✅ La tua scelta</b>: i suoi bottoni <b>riprendono la richiesta da dove l'hai lasciata</b>, senza perdere i dati già compilati.</div>` : ''}
 
+    ${nessunaConveniente ? `<div class="alert info">Con le condizioni lette dalla tua bolletta <b>nessuna offerta è più conveniente</b>: te le mostro comunque in ordine di risparmio, come riferimento. Il consulente può valutare altre strade in call.</div>` : ''}
     ${list.length === 0 ? `<div class="alert info">Le offerte si stanno aggiornando. Prenota comunque la call: il consulente ti leggerà le condizioni del giorno.</div>` : ''}
 
     <div class="offers-lg">
