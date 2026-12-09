@@ -3782,13 +3782,23 @@ async function inviaBollette(){
   }
 }
 
-/* RISPOSTA DEL CLIENTE (chiesta prima della lettura): è un SUGGERIMENTO, non
-   sposta i file. Serve a completare con la stima media le materie che non
-   riusciamo a leggere; se la bolletta digitale contiene già luce e gas,
-   quei dati restano e vincono. */
+/* RISPOSTA DEL CLIENTE (chiesta prima della lettura): completa con la stima media le
+   materie che non riusciamo a leggere; i dati letti dalla bolletta restano e vincono.
+   nota 156: se la risposta è MONO-materia la bolletta caricata passa in quella sezione.
+   La dropzone mette il primo file in "luce" (prima sezione vuota): chi carica UNA
+   bolletta GAS e risponde "Solo Gas" se la trovava in luce → "Carica almeno una
+   bolletta per continuare" e analisi bloccata. */
 function scegliMaterie(m){
+  const tutti = [...(state.files.luce || []), ...(state.files.gas || [])];
   state.utenza = m;
   state.__materieOk = true;
+  if((m === 'luce' || m === 'gas') && tutti.length){
+    const nuovo = {};
+    for(const k of Object.keys(state.files)) if(k !== 'luce' && k !== 'gas') nuovo[k] = state.files[k];
+    nuovo[m] = tutti;
+    state.files = nuovo;
+    renderFiles(m);
+  }
   inviaBollette();
 }
 
@@ -4125,6 +4135,14 @@ function mappaRegistro(reg){
         netto_dom_smc: (dg && dg.netto_smc) || 0,
         valida_fino: mainL.valida_fino || mainG.valida_fino || null,
         stato: mainL.stato || mainG.stato || 'da_verificare',
+        /* nota 155: la scheda combinata deve portarsi il VINCOLO/PENALE (prima mancava:
+           la card Sorgenia non mostrava la penale a tabella della CTE luce). Vale la
+           materia che il vincolo lo dichiara (stessa regola della nota 44). */
+        vincolo: (() => {
+          const vl = mainL.vincolo, vg = mainG.vincolo;
+          const ha = v => !!(v && (v.mesi || v.fino || v.penale));
+          return ha(vl) ? vl : (ha(vg) ? vg : (vl || vg || null));
+        })(),
         solo_rid: !!(mainL.solo_rid || mainG.solo_rid),
         /* nota 49: la card combinata non ha un nome CTE unico, ma i prezzi
            vengono da DUE CTE: si citano entrambe sulla card (regola: ogni
