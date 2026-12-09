@@ -2334,7 +2334,9 @@ function showProg(pct, txt){
     + '<div class="prog-txt">' + txt + '</div>'
     + '<div class="prog-steps">' + FASI_LETTURA.map((f, i) => '<span class="' + (i < idx ? 'fatto' : i === idx ? 'on' : '') + '">' + f + '</span>').join('') + '</div>';
 }
+const __testoCache = new WeakMap();   /* testo già estratto per file (una lettura sola) */
 async function testoPdfBrowser(file, onProg){
+  if(__testoCache.has(file)) return __testoCache.get(file);
   const lib = await pdfjsBrowser();
   /* nota 41: su file:// pdf.js ora lavora NEL MAIN THREAD (worker pre-caricato
      con eval in pdfjsBrowser) → il testo incorporato dei PDF digitali si legge
@@ -2355,7 +2357,9 @@ async function testoPdfBrowser(file, onProg){
     pgs.push(tp);
     txt += tp + '\n';
   }
-  return { text: txt, pages: doc.numPages, pgs };
+  const out = { text: txt, pages: doc.numPages, pgs };
+  __testoCache.set(file, out);
+  return out;
 }
 /* OCR: con guardia — se dopo 4 minuti non ha risposto lo dichiaro fallito */
 function concPb(promise, scad, nome){
@@ -3154,12 +3158,16 @@ function apriZoomEv(src){
   o.addEventListener('click', () => o.remove());
   document.body.appendChild(o);
 }
-async function analizzaBollettaBrowser(file, onProg){
+async function analizzaBollettaBrowser(file, onProg, opt){
+  /* nota 146v9bis: l'OCR automatico si può disattivare (opt.ocr === false).
+     Su scansioni/foto multi-pagina bloccava la pagina per minuti: il file
+     resta allegato alla richiesta e i dati si inseriscono a mano. */
+  const ocrOk = !opt || opt.ocr !== false;
   const parseVuoto = d => !(d.kwh_anno || d.smc_anno || d.kwh || d.smc || d.attuale_kwh || d.attuale_smc || d.vendita_kwh || d.vendita_smc || d.totale_fattura);
   let t = await testoPdfBrowser(file, onProg);
   const ricco = t.text.replace(/\s+/g, ' ').length;
   let usaOcr = false;
-  if(ricco < 300){
+  if(ricco < 300 && ocrOk){
     if(onProg) onProg('La bolletta sembra una scansione: provo con l OCR, è più lento…');
     try{ const o = await ocrPdfBrowser(file, onProg); if(o.text.replace(/\s+/g, ' ').length > ricco){ t = o; usaOcr = true; } } catch{}
   }
@@ -3168,9 +3176,11 @@ async function analizzaBollettaBrowser(file, onProg){
   let d = parseBollettaText(t.text);
   d.gestore = findOperatore(t.text);
   d.pagine = t.pages;
+  /* nota 146v9bis: lettura automatica non tentata (scansione/foto) */
+  if(!ocrOk && ricco < 300) d.__scansione = true;
   // il testo può essere pieno di caratteri ma strutturato male (pagine ruotate, colonne invertite):
   // se il parser non prende NIENTE, riprovo con l'OCR prima di dichiararla illeggibile
-  if(parseVuoto(d) && !usaOcr){
+  if(parseVuoto(d) && !usaOcr && ocrOk){
     if(onProg) onProg('Il testo della bolletta non si riesce a leggere: provo con l OCR…');
     try{
       const o = await ocrPdfBrowser(file, onProg);
@@ -3248,7 +3258,10 @@ async function analizzaBollettaBrowser(file, onProg){
   }
   return d;
 }
-async function analizzaImgBrowser(file){
+async function analizzaImgBrowser(file, opt){
+  /* nota 146v9bis: le foto non si OCRano d'ufficio — su telefono la lettura
+     bloccava la pagina. Il file resta allegato e i dati si inseriscono a mano. */
+  if(opt && opt.ocr === false) return { __scansione: true, gestore: '', pagine: 1 };
   const T = await tesseractBrowser();
   const o = await T.recognize(file);
   window.__BOL_TXT_ULT = { testo: o.data.text, file: (file && file.name) || '', ocr: true };
@@ -3257,6 +3270,26 @@ async function analizzaImgBrowser(file){
   d.pagine = 1;
   arricchisciPrezzo(d, o.data.text);
   return d;
+}
+/* STIMA DELLA MATERIA QUANDO LA BOLLETTA È UNA SCANSIONE (non leggibile):
+   consumi medi italiani + prezzo variabile di mercato (PUN+0,03 / PSV+0,15).
+   Il cliente corregge prezzo e consumi direttamente nella pagina offerte. */
+function stimaMediaMateria(m){
+  const pm = prezziMercatoBrowser() || {};
+  if(m === 'gas') return {
+    consumo_anno: 1400, prezzo_attuale_smc: Math.round(((pm.psv_eur_smc || 0) + 0.15) * 1e4) / 1e4,
+    pdr: '', consumo_periodo: 0, materia: 0, mesi: 12,
+    fisso_mese: 0, quota_fissa_mese: 0, cliente: '', indirizzo: '',
+    tipo_prezzo: 'variabile_psv', periodo: null, scadenza_contratto: '', contratto_stato: '',
+    stima_medi: true, consumi_stimati: true, prezzo_stimato_mercato: true
+  };
+  return {
+    consumo_anno: 2700, prezzo_attuale_kwh: Math.round(((pm.pun_eur_kwh || 0) + 0.03) * 1e4) / 1e4,
+    potenza: 3, pod: '', consumo_periodo: 0, materia: 0, mesi: 12,
+    fisso_mese: 0, quota_fissa_mese: 0, cliente: '', indirizzo: '',
+    tipo_prezzo: 'variabile_pun', periodo: null, scadenza_contratto: '', contratto_stato: '',
+    stima_medi: true, consumi_stimati: true, prezzo_stimato_mercato: true
+  };
 }
 function analisiCompletaBrowser(parti){
   /* AZIENDA MULTI-CONTATORE: un'azienda spesso ha più POD (luce) e più PDR
@@ -3379,27 +3412,16 @@ function analisiCompletaBrowser(parti){
      dell'altra fornitura — la stima media va per la materia GIUSTA, non inventata */
   const luceSporca = (parti || []).some(p => p.tipo === 'luce' && p.dati && p.dati.attuale_smc && !(p.dati.kwh_anno || p.dati.kwh));
   const gasSporca = (parti || []).some(p => p.tipo === 'gas' && p.dati && p.dati.attuale_kwh && !(p.dati.smc_anno || p.dati.smc));
-  if(!luce && vuolLuce && !luceSporca){
-    const pmL = prezziMercatoBrowser();
-    luce = {
-      consumo_anno: 2700, prezzo_attuale_kwh: Math.round((pmL.pun_eur_kwh + 0.03) * 1e4) / 1e4,
-      potenza: 3, pod: '', consumo_periodo: 0, materia: 0, mesi: 12,
-      fisso_mese: 0, quota_fissa_mese: 0, cliente: '', indirizzo: '',
-      tipo_prezzo: 'variabile_pun', periodo: null, scadenza_contratto: '', contratto_stato: '',
-      stima_medi: true, consumi_stimati: true
-    };
-  }
+  if(!luce && vuolLuce && !luceSporca) luce = stimaMediaMateria('luce');
   /* nota 146y: se il cliente ha caricato SOLO la bolletta luce, il gas non si inventa:
      senza gas il risparmio e' solo luce (prima qui nasceva un gas finto senza prezzo → NaN) */
-  if(!gas && vuolGas && !gasSporca && (parti || []).some(p => p.tipo === 'gas')){
-    const pmG = prezziMercatoBrowser();
-    gas = {
-      consumo_anno: 1400, prezzo_attuale_smc: Math.round((pmG.psv_eur_smc + 0.15) * 1e4) / 1e4,
-      pdr: '', consumo_periodo: 0, materia: 0, mesi: 12,
-      fisso_mese: 0, quota_fissa_mese: 0, cliente: '', indirizzo: '',
-      tipo_prezzo: 'variabile_psv', periodo: null, scadenza_contratto: '', contratto_stato: '',
-      stima_medi: true, consumi_stimati: true
-    };
+  if(!gas && vuolGas && !gasSporca && (parti || []).some(p => p.tipo === 'gas')) gas = stimaMediaMateria('gas');
+  /* RISPOSTA DEL CLIENTE (chiesta prima della lettura): completa con la stima
+     media SOLO le materie che non abbiamo letto — i dati della bolletta vincono */
+  if(state.__materieOk){
+    const u = state.utenza || 'entrambi';
+    if((u === 'luce' || u === 'entrambi') && !luce) luce = stimaMediaMateria('luce');
+    if((u === 'gas' || u === 'entrambi') && !gas) gas = stimaMediaMateria('gas');
   }
   // ALLA CADENZA: offerta fissa già scaduta → il gestore passa a variabile.
   // Fisso IN SCADENZA (entro 92 gg, statoContratto): stesso trattamento — in mancanza
@@ -3636,6 +3658,18 @@ async function inviaBollette(){
     $('#upErr').innerHTML = '<div class="alert error">Carica almeno una bolletta per continuare.</div>';
     return;
   }
+  /* DOMANDA PRIMA DELLA LETTURA (sempre): che forniture contiene la bolletta?
+     Il cliente risponde una volta; la risposta serve a completare le materie che
+     non riusciamo a leggere (scansioni, letture parziali). I dati letti dal
+     contenuto hanno sempre la precedenza. */
+  if(!state.__materieOk){
+    $('#upErr').innerHTML = '<div class="alert info"><b>Prima di leggere le bollette:</b> che forniture contengono?'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">'
+      + '<button class="btn btn-ghost" onclick="scegliMaterie(\'luce\')">Solo Luce</button>'
+      + '<button class="btn btn-ghost" onclick="scegliMaterie(\'gas\')">Solo Gas</button>'
+      + '<button class="btn btn-primary" onclick="scegliMaterie(\'entrambi\')">Luce e Gas</button></div></div>';
+    return;
+  }
   $('#upErr').innerHTML = '<div class="alert info">Invio delle bollette in corso…</div>';
   if(TARIFFE_REGISTRO || !CTE_WATCHER_URL){              // versione pubblicata: lettura e calcoli sul dispositivo del cliente
     $('#upErr').innerHTML = '<div class="alert info">Leggo le bollette sul tuo dispositivo…</div>';
@@ -3657,8 +3691,8 @@ async function inviaBollette(){
           try{
             let dati = null;
             showProg(4 + Math.round(++nn / (tutti.length + 1) * 58), 'Leggo ' + f.name + ' (' + nn + ' di ' + tutti.length + ')…');
-            if(/\.pdf$/i.test(f.name) || f.type === 'application/pdf') dati = await analizzaBollettaBrowser(f, t => showProg(4 + Math.round(nn / (tutti.length + 1) * 58) + 6, t));
-            else if(f.type.startsWith('image/')) dati = await analizzaImgBrowser(f);
+            if(/\.pdf$/i.test(f.name) || f.type === 'application/pdf') dati = await analizzaBollettaBrowser(f, t => showProg(4 + Math.round(nn / (tutti.length + 1) * 58) + 6, t), { ocr: false });
+            else if(f.type.startsWith('image/')) dati = await analizzaImgBrowser(f, { ocr: false });
             if(dati && dati.__dual && dati.__dual.length === 2){
               /* dualla nel medesimo PDF: DUE bollette, tipo dal CONTENUTO (luce/gas) */
               risultati[mio] = dati.__dual.map((dx, ix) => ({ file: f.name + (ix ? ' — gas' : ' — luce'), tipo: ix ? 'gas' : 'luce', gestore: dx.gestore, dati: dx }));
@@ -3740,8 +3774,17 @@ async function inviaBollette(){
   }
 }
 
-function bindDropzone(){
-  for(const s of sezioniUpload()){
+/* RISPOSTA DEL CLIENTE (chiesta prima della lettura): è un SUGGERIMENTO, non
+   sposta i file. Serve a completare con la stima media le materie che non
+   riusciamo a leggere; se la bolletta digitale contiene già luce e gas,
+   quei dati restano e vincono. */
+function scegliMaterie(m){
+  state.utenza = m;
+  state.__materieOk = true;
+  inviaBollette();
+}
+
+function bindDropzone(){  for(const s of sezioniUpload()){
     const dz = $('#dz-' + s.tipo), input = $('#dzf-' + s.tipo);
     if(!dz) continue;
     ['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev, e=>{ e.preventDefault(); dz.classList.add('drag'); }));
@@ -3768,6 +3811,7 @@ function uploadMateriaSuccessiva(){
 }
 
 function handleFiles(list, tipo){
+  state.__materieOk = false;   /* file nuovi: la domanda sulle forniture va rifatta */
   if(!state.files[tipo]) state.files[tipo] = [];
   const files = [...list];
   let refuse = [];
@@ -4621,15 +4665,26 @@ function boxPrezzoNonLetto(l, g){
   const usato = [];
   if(campi.indexOf('luce') >= 0) usato.push('luce a ' + eurP(l.prezzo_attuale_kwh) + '/kWh (PUN + 0,03)');
   if(campi.indexOf('gas') >= 0) usato.push('gas a ' + eurP(g.prezzo_attuale_smc) + '/Smc (PSV + 0,15)');
-  const campo = m => '<div style="display:flex;align-items:center;gap:8px;margin-top:7px">'
-    + '<input id="pnl-' + m + '" inputmode="decimal" placeholder="' + (m === 'luce' ? 'Prezzo luce €/kWh, es. 0,138' : 'Prezzo gas €/Smc, es. 0,84') + '" style="flex:1;min-width:0;padding:7px 9px;border:1px solid #cfd8e6;border-radius:8px;font-size:.9rem">'
-    + '</div>'
-    + '<div style="margin:3px 0 0;font-size:.68rem;line-height:1.3;opacity:.8">' + hintRigaPrezzo(m) + '</div>';
+  const campo = m => {
+    /* precompilato col prezzo variabile suggerito del mese (PUN+0,03 / PSV+0,15):
+       il cliente corregge solo se in bolletta legge un prezzo diverso */
+    const pm = prezziMercatoBrowser() || {};
+    const sug = m === 'luce'
+      ? Math.round(((pm.pun_eur_kwh || 0) + 0.03) * 1e4) / 1e4
+      : Math.round(((pm.psv_eur_smc || 0) + 0.15) * 1e4) / 1e4;
+    const att = m === 'luce' ? (l.prezzo_attuale_kwh || 0) : (g.prezzo_attuale_smc || 0);
+    const v = att > 0 ? att : sug;
+    const vs = v > 0 ? v.toFixed(4).replace('.', ',') : '';
+    return '<div style="display:flex;align-items:center;gap:8px;margin-top:7px">'
+      + '<input id="pnl-' + m + '" inputmode="decimal" value="' + vs + '" placeholder="' + (m === 'luce' ? 'Prezzo luce €/kWh, es. 0,138' : 'Prezzo gas €/Smc, es. 0,84') + '" style="flex:1;min-width:0;padding:7px 9px;border:1px solid #cfd8e6;border-radius:8px;font-size:.9rem">'
+      + '</div>'
+      + '<div style="margin:3px 0 0;font-size:.68rem;line-height:1.3;opacity:.8">' + hintRigaPrezzo(m) + '</div>';
+  };
   const senzaBol = !!(state.analisi && state.analisi.senza_bolletta);
   const titoloBox = senzaBol ? ('Prezzo ' + campi.join(' e ') + ' di mercato') : ('Prezzo ' + campi.join(' e ') + ' non letto');
   const spiegaBox = senzaBol
-    ? 'Per la stima abbiamo usato il prezzo variabile di mercato (PUN/PSV + spread). Se conosci il prezzo della tua bolletta, scrivilo qui e rifai il calcolo.'
-    : 'per la stima abbiamo usato il prezzo variabile di mercato (PUN/PSV + spread). Se lo trovi in bolletta, scrivilo qui e rifai il calcolo.';
+    ? 'Per la stima abbiamo usato il prezzo variabile di mercato (PUN/PSV + spread) e lo abbiamo già scritto qui. Se conosci il prezzo della tua bolletta, correggilo e rifai il calcolo.'
+    : 'per la stima abbiamo usato il prezzo variabile di mercato (PUN/PSV + spread) e lo abbiamo già scritto qui. Se lo trovi in bolletta, correggilo e rifai il calcolo.';
   return '<div id="pnlBox" style="background:#eef4fb;border:1px solid #cfd8e6;border-radius:10px;padding:9px 11px;margin-top:12px">'
     + '<div style="font-size:.86rem"><b>' + titoloBox + '</b>: ' + spiegaBox + '</div>'
     + campi.map(campo).join('')
@@ -4717,7 +4772,7 @@ function stimaCorpo(){
         </div>
         ${avvisoContratto(l, 'luce')}
         ${avvisoSenzaPrezzo(l.senzaPrezzo, 'kWh', 'pod', l.prezzo_attuale_kwh, eurP(Math.round(((prezziMercatoBrowser().pun_eur_kwh || 0) + 0.03) * 1e4) / 1e4), l.prezzoMedioContatori > 0)}
-        ${(l.nonLetti || []).length ? `<div class="alert info">${l.nonLetti.length} bollette luce NON lette (${l.nonLetti.join(' · ')}): non sono nella stima. Se puoi, ricarica le bollette vere o recuperi i PDF digitali.</div>` : ''}      </div>` : ''}
+        ${(l.nonLetti || []).length ? `<div class="alert info">${l.nonLetti.length} bollette luce NON lette (${l.nonLetti.join(' · ')}): non sono nella stima. Se puoi, recupera i PDF digitali; altrimenti inserisci i dati a mano (l'ufficio legge l'allegato).</div>` : ''}      </div>` : ''}
       ${g.consumo_anno ? `<div class="pannello-materia">
         <div class="tit-materia">🔥 GAS</div>
         <div class="specs" style="grid-template-columns:1fr;gap:8px">
@@ -4734,11 +4789,11 @@ function stimaCorpo(){
         ${gasNessuna ? '<div class="alert info">Per il gas non ci sono offerte più convenienti del tuo prezzo attuale (' + eurP(g.prezzo_attuale_smc) + '/Smc): il risparmio sarebbe nullo o negativo.</div>' : ''}
         ${avvisoContratto(g, 'gas')}
         ${avvisoSenzaPrezzo(g.senzaPrezzo, 'Smc', 'pdr', g.prezzo_attuale_smc, eurP(Math.round(((prezziMercatoBrowser().psv_eur_smc || 0) + 0.15) * 1e4) / 1e4), g.prezzoMedioContatori > 0)}
-        ${(g.nonLetti || []).length ? `<div class="alert info">${g.nonLetti.length} bollette gas NON lette (${g.nonLetti.join(' · ')}): non sono nella stima. Se puoi, ricarica le bollette vere o recuperi i PDF digitali.</div>` : ''}
+        ${(g.nonLetti || []).length ? `<div class="alert info">${g.nonLetti.length} bollette gas NON lette (${g.nonLetti.join(' · ')}): non sono nella stima. Se puoi, recupera i PDF digitali; altrimenti inserisci i dati a mano (l'ufficio legge l'allegato).</div>` : ''}
       </div>` : ''}
-    </div>` : `<div class="alert info">Dati incompleti nella bolletta: il consulente li ricaverà in call.</div>`}
+    </div>` : `<div class="alert info">Dati incompleti nella bolletta: i consumi li ricava il consulente in call (la bolletta è allegata alla richiesta).</div>`}
 
-    ${(l.stima_medi || g.stima_medi) ? `<div class="alert info">Bolletta ${l.stima_medi ? 'luce' : ''}${l.stima_medi && g.stima_medi ? ' e ' : ''}${g.stima_medi ? 'gas' : ''} non leggibile (scansione?): per quella materia la stima usa i dati medi — ${g.stima_medi ? '1.400 Smc/anno e prezzo variabile di mercato (PSV del mese + spread 0,15 €/Smc)' : '2.700 kWh/anno e prezzo variabile di mercato (PUN del mese + spread 0,03 €/kWh)'}</div>` : ''}
+    ${(l.stima_medi || g.stima_medi) ? `<div class="alert info">Per ${[l.stima_medi ? 'la luce' : '', g.stima_medi ? 'il gas' : ''].filter(Boolean).join(' e ')} non abbiamo potuto leggere i dati (bolletta scansionata o letta solo in parte): la stima usa i dati medi — ${g.stima_medi ? '1.400 Smc/anno e prezzo variabile di mercato (PSV del mese + spread 0,15 €/Smc)' : '2.700 kWh/anno e prezzo variabile di mercato (PUN del mese + spread 0,03 €/kWh)'}. La bolletta è allegata alla richiesta: la controlliamo noi. Il prezzo si corregge qui sotto, senza cambiare pagina.</div>` : ''}
     ${a.gestore_attuale ? `<div class="alert info">${a.gestori_materia && a.gestori_materia.luce && a.gestori_materia.gas ? 'Gestore attuale — luce <b>' + a.gestori_materia.luce + '</b> · gas <b>' + a.gestori_materia.gas + '</b>.' : 'Gestore attuale individuato: <b>' + a.gestore_attuale + '</b>.'}</div>` : ''}
 
     ${ind === 'azienda' ? `<div class="alert info">Per le aziende la consulenza personalizzata è disponibile <b>telefonica, in videocall o in sede</b> (provincia di Vicenza e Padova): la tipologia la scegli alla prenotazione.</div>` : ''}
@@ -4830,10 +4885,26 @@ function offertePerGestore(){
         mx.nomeCte = fam(luceB.nomeCte || '') + ' + ' + fam(gasB.nomeCte || '');
         coppie.push(mx);
       }
+      if(!coppie.length){
+        /* nota 152: se il registro ha già la scheda COMBINATA (luce+gas fusi in una
+           voce, es. Sorgenia NEXT ENERGY) e non esiste una coppia di CTE separate,
+           quella scheda È la coppia del gestore: senza questo il privato con entrambe
+           le bollette non vedeva più il fornitore (la card combinata non entrava in
+           "coppie", che cerca solo coppie di CTE distinte). */
+        for(const o of g){
+          if(!(o.luce && o.gas)) continue;   /* scheda combinata del registro (luce+gas) */
+          const nomeL2 = pulisciCte(o.cteLuce || o.nomeCte || ''), nomeG2 = pulisciCte(o.cteGas || '');
+          const cd = Object.assign({}, o, {
+            __luceCte: nomeL2, __gasCte: nomeG2,
+            nomeCte: [nomeL2, nomeG2].filter(Boolean).join(' + ')
+          });
+          cd.__tot_max_imp = risparmioOfferta(cd).tot_max_imp;
+          coppie.push(cd);
+        }
+      }
       const coppieOk = coppie
         .filter(a => !outFasci(a))
-        .sort((a, b) => (b.__tot_max_imp || 0) - (a.__tot_max_imp || 0));
-      if(coppieOk.length){
+        .sort((a, b) => (b.__tot_max_imp || 0) - (a.__tot_max_imp || 0));      if(coppieOk.length){
         const scelte = [coppieOk[0]];
         if(coppieOk[0].solo_rid){
           const noRid = coppieOk.find(a => !a.solo_rid);
@@ -5368,7 +5439,14 @@ function stimaConsumiAzienda(){
 function datiMancantiAnalisi(a){
   if(!a) return [];
   const out = [];
-  const l = a.luce, g = a.gas;
+  let l = a.luce, g = a.gas;
+  /* nota 146v9bis: scansione senza nulla di leggibile → si chiedono i dati
+     delle materie della fornitura (non si inventano quelle non caricate) */
+  if(!l && !g){
+    const u = state.utenza || 'entrambi';
+    if(u !== 'gas') l = {};
+    if(u !== 'luce') g = {};
+  }
   const stimaL = l && (l.stima_medi || a.consumi_stimati && a.consumi_stimati.luce === true);
   const stimaG = g && (g.stima_medi || a.consumi_stimati && a.consumi_stimati.gas === true);
   if(l && (!l.prezzo_attuale_kwh || stimaL)) out.push({ mat: 'luce', campo: 'prezzo' });
@@ -5409,6 +5487,7 @@ function miniaturaDato(tipo, mat){
 function vDatiMancanti(){
   showDock(true); markNav('offerte');
   const a = state.analisi || {};
+  const nulla = !(a.luce || a.gas);
   const campi = datiMancantiAnalisi(a);
   const nomeMateria = m => m === 'luce' ? '⚡ Luce' : '🔥 Gas';
   const hintDi = (m, c) => c === 'prezzo'
@@ -5436,8 +5515,8 @@ function vDatiMancanti(){
   return `
   ${stepsBar(2)}
   <div class="anim card">
-    <h1 class="title">Un dato non è leggibile: ci aiuti a leggerlo?</h1>
-    <p class="sub">Nella bolletta caricata non riusciamo a leggere ${campi.length === 1 ? 'questo dato' : 'questi dati'} — se lo scrivi qui la stima è precisa; altrimenti procediamo con i consumi medi e i prezzi di mercato.</p>
+    <h1 class="title">${nulla ? 'Inserisci i dati della bolletta' : 'Un dato non è leggibile: ci aiuti a leggerlo?'}</h1>
+    <p class="sub">${nulla ? 'La bolletta scannerizzata o fotografata è già allegata alla richiesta: la leggiamo noi. Se conosci consumi e prezzo attuale, scrivili qui e vedi subito la stima; altrimenti procedi con i consumi medi.' : 'Nella bolletta caricata non riusciamo a leggere ' + (campi.length === 1 ? 'questo dato' : 'questi dati') + ' — se lo scrivi qui la stima è precisa; altrimenti procediamo con i consumi medi e i prezzi di mercato.'}</p>
     ${campi.map(x => fieldDi(x.mat, x.campo)).join('')}
     <div id="dmErr"></div>
     <div style="display:grid;gap:10px;margin-top:16px">
@@ -5448,7 +5527,8 @@ function vDatiMancanti(){
   </div>`;
 }
 function applicaDatiMancanti(){
-  const a = state.analisi; if(!a){ go('offerte-view'); return; }
+  const a = state.analisi || (state.analisi = {});
+  if(!a.cliente) a.cliente = state.cliente === 'azienda' ? 'azienda' : 'privato';
   const dm = state.__dm || {};
   const num = v => { const x = nDe(String(v || '').trim().replace(/\s/g, '')); return isFinite(x) && x > 0 ? x : 0; };
   let err = '';
@@ -5462,6 +5542,9 @@ function applicaDatiMancanti(){
   const pG = prendi('gas', 'prezzo', 0.25, 3), cG = prendi('gas', 'consumo', 10, 50000);
   if(err){ $('#dmErr').innerHTML = '<div class="alert error">' + err + '</div>'; return; }
   if(!pL && !cL && !pG && !cG){ saltaDatiMancanti(); return; }
+  /* nota 146v9bis: scansione → le schede materia possono mancare */
+  if(!a.luce && (pL || cL)) a.luce = { consumo_anno: 0, prezzo_attuale_kwh: 0, potenza: 0, contatori: [], cliente: '', indirizzo: '', gestore: '' };
+  if(!a.gas && (pG || cG)) a.gas = { consumo_anno: 0, prezzo_attuale_smc: 0, contatori: [], cliente: '', indirizzo: '', gestore: '' };
   if(a.luce && pL) { a.luce.prezzo_attuale_kwh = pL; a.luce.__inseritoManuale = true; }
   if(a.luce && cL) { a.luce.consumo_anno = cL; a.luce.stima_medi = false; a.luce.__inseritoManuale = true; }
   if(a.gas && pG) { a.gas.prezzo_attuale_smc = pG; a.gas.__inseritoManuale = true; }
@@ -5668,7 +5751,7 @@ function vOffertaDettaglio(){
     <h2 style="font-size:1.05rem;margin:18px 0 6px">📝 Cosa succede se aderisci</h2>
     <div class="done-steps">
       <div class="done-step"><span class="num">1</span><span class="txt">Compili la richiesta con i dati della bolletta (intestatario, fornitura, pagamento) — 10-15 minuti, tutto online</span></div>
-      <div class="done-step"><span class="num">2</span><span class="txt">La richiesta arriva all'ufficio, che prepara il contratto con il gestore: te lo manda da firmare o confermare via email — i dati non si riscrivono</span></div>
+      <div class="done-step"><span class="num">2</span><span class="txt">La richiesta arriva all'ufficio, che prepara il contratto con il gestore: te lo manda da firmare o confermare via email</span></div>
       <div class="done-step"><span class="num">3</span><span class="txt">Il gestore attiva la fornitura e ti conferma la data di decorrenza sui documenti</span></div>
     </div>
 
