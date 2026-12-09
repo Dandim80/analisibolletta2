@@ -867,6 +867,38 @@ function sezioniUpload(){
   return [{ tipo:'luce', titolo:'La tua bolletta Luce', ic:'💡' }];
 }
 
+/* nota 165: la materia si ricava dal NOME del file quando è esplicito ("FATT GAS",
+   "bolletta luce"): l'ordine "prima luce poi gas" sbagliava se il cliente carica
+   subito la bolletta del gas. Nessun indizio → si torna all'ordine delle sezioni. */
+function materiaDaNome(nome){
+  const s = String(nome || '').toUpperCase();
+  const gas = (s.match(/(?:^|[^A-Z])(?:GAS|SMC|PDR|METANO)(?![A-Z])/g) || []).length;
+  const luce = (s.match(/(?:^|[^A-Z])(?:LUCE|KWH|POD|ELETTRIC[A-Z]*)(?![A-Z])/g) || []).length;
+  if(gas > luce) return 'gas';
+  if(luce > gas) return 'luce';
+  return '';
+}
+/* riallinea i file già salvati: una bolletta gas finita sotto "luce" (o viceversa)
+   viene spostata nella sezione giusta, anche in IndexedDB */
+function migraMaterie(){
+  const sez = sezioniUpload().map(s => s.tipo);
+  if(sez.length < 2) return;
+  for(const da of sez){
+    const lista = state.files[da] || [];
+    for(let i = lista.length - 1; i >= 0; i--){
+      const f = lista[i];
+      const m = materiaDaNome(f.name);
+      if(!m || m === da || sez.indexOf(m) < 0) continue;
+      if((state.files[m] || []).some(x => x.name === f.name)){ lista.splice(i, 1); idbElimina(da, f); continue; }
+      lista.splice(i, 1);
+      state.files[m] = state.files[m] || [];
+      state.files[m].push(f);
+      idbElimina(da, f);
+      idbSalva(m, f);
+    }
+  }
+}
+
 function vUpload(){
   const sezioni = sezioniUpload();
   const due = sezioni.length > 1;
@@ -887,7 +919,7 @@ function vUpload(){
     <div class="dropzone" id="dz-bolletta" style="margin-top:10px" onclick="$('#dzf-bolletta').click()">
       <div class="icon">📄</div>
       <strong>${due ? 'Tocca per caricare, una alla volta, le tue bollette di luce e gas' : 'Tocca per caricare la bolletta'}</strong>
-      <span>${due ? 'prima la Luce, poi il Gas — ' : ''}PDF, JPG o PNG — oppure trascina qui</span>
+      <span>${due ? 'luce e/o gas, anche una sola — ' : ''}PDF, JPG o PNG — oppure trascina qui</span>
       <input id="dzf-bolletta" type="file" accept=".pdf,.jpg,.jpeg,.png,image/*" multiple>
     </div>
     <div style="margin-top:10px;text-align:center;font-size:.86rem;color:#41594f;line-height:1.4">📷 Hai la bolletta <b>cartacea</b>? Prova a inviarci la foto: il sistema tenta di leggere i dati e, se non ci riesce, farà comunque una stima sui <b>consumi medi di una famiglia italiana</b>.</div>
@@ -3816,8 +3848,8 @@ function bindDropzone(){  for(const s of sezioniUpload()){
   if(dzU && inU){
     ['dragenter','dragover'].forEach(ev=>dzU.addEventListener(ev, e=>{ e.preventDefault(); dzU.classList.add('drag'); }));
     ['dragleave','drop'].forEach(ev=>dzU.addEventListener(ev, e=>{ e.preventDefault(); dzU.classList.remove('drag'); }));
-    dzU.addEventListener('drop', e=> handleFiles(e.dataTransfer.files, uploadMateriaSuccessiva()));
-    inU.addEventListener('change', e=> handleFiles(e.target.files, uploadMateriaSuccessiva()));
+    dzU.addEventListener('drop', e=> handleFiles(e.dataTransfer.files, uploadMateriaSuccessiva(), true));
+    inU.addEventListener('change', e=> handleFiles(e.target.files, uploadMateriaSuccessiva(), true));
   }
 }
 /* la materia della bolletta da caricare adesso: la prima ancora senza file
@@ -3828,17 +3860,23 @@ function uploadMateriaSuccessiva(){
   return (vuota || sez[0]).tipo;
 }
 
-function handleFiles(list, tipo){
+function handleFiles(list, tipo, perNome){
   state.__materieOk = false;   /* file nuovi: la domanda sulle forniture va rifatta */
-  if(!state.files[tipo]) state.files[tipo] = [];
   const files = [...list];
   let refuse = [];
   for(const f of files){
     const ok = /\.(pdf|jpe?g|png)$/i.test(f.name) || f.type.startsWith('image/') || f.type === 'application/pdf';
     if(!ok){ refuse.push(f.name); continue; }
-    if(state.files[tipo].length >= MAX_FILES){ $('#upErr').innerHTML = '<div class="alert error">Puoi caricare al massimo ' + MAX_FILES + ' file per utenza (10 POD o 10 PDR).</div>'; return; }
-    state.files[tipo].push(f);
-    idbSalva(tipo, f);   /* nota 147: la bolletta resta anche dopo la chiusura */
+    /* nota 165: con la dropzone unica la materia può arrivare dal nome del file */
+    let t = tipo;
+    if(perNome){
+      const m = materiaDaNome(f.name);
+      if(m && sezioniUpload().some(s => s.tipo === m)) t = m;
+    }
+    if(!state.files[t]) state.files[t] = [];
+    if(state.files[t].length >= MAX_FILES){ $('#upErr').innerHTML = '<div class="alert error">Puoi caricare al massimo ' + MAX_FILES + ' file per utenza (10 POD o 10 PDR).</div>'; continue; }
+    state.files[t].push(f);
+    idbSalva(t, f);   /* nota 147: la bolletta resta anche dopo la chiusura */
   }
   if(refuse.length) $('#upErr').innerHTML = '<div class="alert error">Formato non supportato: carica un file PDF, JPG o PNG.</div>';
   renderFiles(tipo);
@@ -3888,6 +3926,7 @@ function renderFiles(tipo){
 function renderFilesBolletta(){
   const uni = $('#files-bolletta');
   if(!uni) return;
+  try{ migraMaterie(); }catch(e){}
   const sezioni = sezioniUpload();
   const chip = (s, f, i) => `
     <div class="file-chip">
@@ -3910,9 +3949,11 @@ function renderFilesBolletta(){
   if(caricate.length){
     if(manca.length){
       const nomi = manca.map(m => m.titolo.replace('La tua bolletta ','Bolletta ')).join(' e ');
-      h += '<div class="alert info" style="margin-top:10px">✅ ' + caricate.join(' e ') + ' caricata. Ora tocca a <b>' + nomi + '</b>: tocca di nuovo «Tocca per caricare» qui sopra.</div>';
+      const fatte = caricate.map(c => 'Bolletta ' + c).join(' e ');
+      h += '<div class="alert info" style="margin-top:10px">✅ ' + fatte + (caricate.length > 1 ? ' caricate' : ' caricata') + '. Ora tocca a <b>' + nomi + '</b>: tocca di nuovo «Tocca per caricare» qui sopra.</div>';
     } else {
-      h += '<div class="alert info" style="margin-top:10px">✅ Perfetto: ' + caricate.join(' e ') + ' caricate. Puoi inviare e continuare.</div>';
+      const fatte = caricate.map(c => 'Bolletta ' + c).join(' e ');
+      h += '<div class="alert info" style="margin-top:10px">✅ Perfetto: ' + fatte.toLowerCase().replace('bolletta luce e bolletta gas', 'bollette luce e gas') + ' caricate. Puoi inviare e continuare.</div>';
     }
   }
   uni.innerHTML = h;
@@ -5089,6 +5130,9 @@ function penaleTotale(o){
   const v = (o && o.vincolo) || {};
   const eur = Number(v.penale_eur || 0);
   const mesi = Number(v.garanzia_mesi || v.mesi || 0);
+  /* nota 164: la CTE può dichiarare un tetto esplicito ("fino a € 210"): vince
+     sul prodotto importo × mesi (SINERGY: 9 €/mese su 24 mesi = 216, tetto 210) */
+  if(Number(v.penale_max) > eur) return Number(v.penale_max);
   return penaleAlMese(o) && mesi ? eur * mesi : 0;
 }
 /* nota 59: lo sconto RID/domiciliazione (pctDomL/pctDomG della CTE) vale SOLO
@@ -5155,8 +5199,9 @@ function notaVincoloCard(o){
       righe.push('↩️ Uscita anticipata: ' + esc(penaleTabellaHTML(o)));
     } else if(eur && penaleAlMese(o)){
       const mesi = Number(v.garanzia_mesi || v.mesi || 0);
+      const max = penaleTotale(o) || (mesi ? eur * mesi : 0);
       righe.push('↩️ Uscita anticipata: ' + eurP(eur) + ' per ogni mese intero che resta'
-        + (mesi ? ' (vincolo di ' + mesi + ' mesi: al massimo ' + eurP(eur * mesi) + ')' : ''));
+        + (max ? ' (' + (mesi ? 'vincolo di ' + mesi + ' mesi: ' : '') + 'al massimo ' + eurP(max) + ')' : ''));
     } else {
       const nota = pulisciNotaCte(v.penale_note);
       righe.push('↩️ Uscita anticipata: ' + (eur ? 'fino a ' + eurP(eur) : 'importo da confermare') + (nota ? ' — ' + esc(nota) : ' (il consulente te lo conferma in call)'));
@@ -5897,7 +5942,7 @@ function creaChatOfferta(o){
   if(o.mistoLuce) righe.push('- Offerta mista luce: fisso ' + eurP(o.mistoLuce.fisso_kwh) + '/kWh entro la soglia mensile, poi ' + mistoOltreStr(o.mistoLuce, 'luce'));
   if(o.mistoGas) righe.push('- Offerta mista gas: fisso ' + eurP(o.mistoGas.fisso_smc) + '/Smc entro la soglia mensile, poi ' + mistoOltreStr(o.mistoGas, 'gas'));
   if(penaleFormulaO(o)) righe.push('- Penale: a formula = ' + penaleFormulaO(o) + '. Non esiste un importo fisso: dipende dal mercato al momento del recesso.');
-  if(v.mesi || v.garanzia_mesi) righe.push('- Vincolo/garanzia: ' + ((v.mesi || v.garanzia_mesi) + ' mesi') + (v.penale ? ('; penale: ' + (penaleAlMese(o) ? eurP(v.penale_eur) + ' per ogni mese intero che resta' + (v.garanzia_mesi || v.mesi ? ' (al massimo ' + eurP(Number(v.penale_eur) * Number(v.garanzia_mesi || v.mesi)) + ')' : '') : 'fino a ' + eurP(v.penale_eur))) : '; nessuna penale di uscita'));
+  if(v.mesi || v.garanzia_mesi) righe.push('- Vincolo/garanzia: ' + ((v.mesi || v.garanzia_mesi) + ' mesi') + (v.penale ? ('; penale: ' + (penaleAlMese(o) ? eurP(v.penale_eur) + ' per ogni mese intero che resta' + (penaleTotale(o) ? ' (al massimo ' + eurP(penaleTotale(o)) + ')' : '') : 'fino a ' + eurP(v.penale_eur))) : '; nessuna penale di uscita'));
   if(o.validaFino) righe.push('- Offerta valida fino al ' + dF(o.validaFino));
   if(o.fasciaLuce || o.fasciaGas) righe.push('- Fasce: ' + String(fasciaTag(o) || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
   righe.push('DATI DELLA BOLLETTA DEL CLIENTE:');
