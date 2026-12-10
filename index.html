@@ -856,7 +856,7 @@ function vTest(){
     </div>
   </div>`;
 }
-function pickCliente(c){ state.cliente = c; toast('Perfetto: ora carica la bolletta'); go('upload'); }
+function pickCliente(c){ state.cliente = c; prefetchSlot(); toast('Perfetto: ora carica la bolletta'); go('upload'); }
 
 function stepsBar(n){
   const names = {1:'Benvenuto',2:'Privato o azienda',3:'Analisi',4:'Call'};
@@ -6180,9 +6180,68 @@ async function chatOffertaChiedi(testo){
   }finally{ c.occupato = false; }
 }
 
+/* nota 186: gli orari si chiedono al calendario UNA volta e si tengono 10 minuti
+   (memoria + localStorage). Così cliccando un giorno la risposta è immediata: il
+   "verifico…" resta solo al primo accesso. Il prefetch parte appena la pagina sa
+   che il cliente può prenotare (vista offerte/prenota), non al click. */
+const SLOT_TTL = 10 * 60 * 1000;
+const __slotMem = new Map();
+const __slotVolo = new Map();
+let __prefetchSlotTs = 0;
+let __slotCalSync = null;   /* nota 109: true/false/null = calendario collegato? */
+function slotLeggi(ymd){
+  const inMem = __slotMem.get(ymd);
+  if(inMem && (Date.now() - inMem.t) < SLOT_TTL) return inMem.slots;
+  try{
+    const raw = localStorage.getItem('ddm_slot_' + ymd);
+    if(raw){
+      const v = JSON.parse(raw);
+      if(v && Array.isArray(v.slots) && (Date.now() - v.t) < SLOT_TTL){ __slotMem.set(ymd, v); return v.slots; }
+    }
+  }catch(e){}
+  return null;
+}
+function slotScrivi(ymd, slots){
+  const v = { t: Date.now(), slots };
+  __slotMem.set(ymd, v);
+  try{ localStorage.setItem('ddm_slot_' + ymd, JSON.stringify(v)); }catch(e){}
+}
+async function caricaSlot(ymd){
+  const cache = slotLeggi(ymd);
+  if(cache) return cache;
+  if(__slotVolo.has(ymd)) return __slotVolo.get(ymd);
+  const p = (async () => {
+    try{
+      const r = await fetch(GOOGLE_SCRIPT_URL + '?mode=disponibilita&data=' + ymd, { cache: 'no-store' });
+      const j = await r.json();
+      const occ = new Set((j && j.occupate) || []);
+      __slotCalSync = (j && j.calendario === 'si') ? true : ((j && j.calendario === 'errore') ? false : null);
+      const slots = SLOT_ORARI.map(s => ({ slot: s, libero: !occ.has(s) }));
+      slotScrivi(ymd, slots);
+      return slots;
+    }catch(e){
+      return SLOT_ORARI.map(s => ({ slot: s, libero: true }));
+    }finally{ __slotVolo.delete(ymd); }
+  })();
+  __slotVolo.set(ymd, p);
+  return p;
+}
+function prefetchSlot(){
+  try{
+    if(Date.now() - __prefetchSlotTs < SLOT_TTL) return;
+    __prefetchSlotTs = Date.now();
+    giorniSlot().slice(0, 5).forEach(d => {
+      const ymd = d.toISOString().slice(0, 10);
+      if(slotLeggi(ymd)) return;
+      caricaSlot(ymd).catch(() => {});   /* in parallelo: 5 JSON piccoli, non blocca il disegno */
+    });
+  }catch(e){}
+}
+
 function vPrenota(){
   showDock(true); markNav('prenota');
   prenotaDefaultsAzienda();
+  prefetchSlot();   /* nota 186: scalda gli orari mentre il cliente sceglie */
   const giorni = giorniSlot();
   return `
   ${stepsBar(4)}
@@ -6264,14 +6323,15 @@ async function pickGiorno(i){
   };
   if(TARIFFE_REGISTRO){                                  // versione pubblicata: le fasce si dimostrano dal canale Google
     const ymd2 = giorniSlot()[i].toISOString().slice(0, 10);
+    const inCache = !!slotLeggi(ymd2);                     /* nota 186 */
+    if(!inCache && boxM) boxM.innerHTML = '<div class="alert info" style="margin-top:0">🗓 Un attimo: verifichiamo gli orari disponibili sul calendario del consulente…</div>';
     try{
-      const r = await fetch(GOOGLE_SCRIPT_URL + '?mode=disponibilita&data=' + ymd2, { cache: 'no-store' });
-      const j = await r.json();
-      const occ = new Set((j && j.occupate) || []);
-      state.prenota.slots = SLOT_ORARI.map(s => ({ slot: s, libero: !occ.has(s) }));
-      state.prenota.calSync = (j && j.calendario === 'si') ? true : ((j && j.calendario === 'errore') ? false : null);   /* nota 109 */
-      dlog('Call: ' + occ.size + ' fasce già prenotate per il ' + ymd2.split('-').reverse().join('/'));
-    } catch(e){                                          // canale non raggiungibile: tutte libere (le confermi tu)
+      const slots = await caricaSlot(ymd2);
+      if(state.prenota.giorno !== i) return;               // il cliente ha cambiato giorno nel frattempo
+      state.prenota.slots = slots;
+      state.prenota.calSync = __slotCalSync;               /* nota 109 */
+      dlog('Call ' + ymd2.split('-').reverse().join('/') + ': ' + slots.filter(s => s.libero !== false).length + ' fasce libere' + (inCache ? ' (da cache)' : ''));
+    } catch(e){
       state.prenota.slots = SLOT_ORARI.map(s => ({ slot: s, libero: true }));
     }
     filtraFasceOggi();
@@ -6350,6 +6410,11 @@ async function confermaPrenota(){
       else if(WHATSAPP_DDM){
         window.open('https://wa.me/' + WHATSAPP_DDM + '?text=' + encodeURIComponent(msg + rifTag()), '_blank');
       }
+      /* nota 186: la fascia appena prenotata non deve restare "libera" in cache */
+      try{
+        const ymdP = String(payload.data || '');
+        if(ymdP){ __slotMem.delete(ymdP); try{ localStorage.removeItem('ddm_slot_' + ymdP); }catch(e){} }
+      }catch(e){}
       state.prenotaConfermata = payload;
       go('conferma');
       return;
