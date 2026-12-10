@@ -4023,6 +4023,62 @@ const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbypKRoW1uFeAe
 const CALENDAR_EMBED_URL = '';
 let TARIFFE = null;   // CTE correnti valide dei gestori
 
+/* nota 188: Apps Script non regge molte richieste IN PARALLELO: quando ne arrivano
+   5-6 insieme (prefetch orari + download CTE) risponde con una pagina d'errore
+   500 SENZA header CORS, e il browser la riporta come "blocked by CORS policy".
+   Tutte le letture dal canale Google passano da UNA coda con priorità (il click del
+   cliente salta davanti al prefetch), 350 ms di distanza, timeout e UN retry. */
+const __gsCoda = [];
+let __gsBusy = false, __gsUltimo = 0, __gsPrefetchAC = null;
+function __gsRun(){
+  if(__gsBusy || !__gsCoda.length) return;
+  __gsCoda.sort((a, b) => b.prio - a.prio);          /* 2 = click del cliente, 0 = prefetch */
+  const t = __gsCoda.shift();
+  __gsBusy = true;
+  (async () => {
+    const pausa = 350 - (Date.now() - __gsUltimo);
+    if(pausa > 0) await new Promise(r => setTimeout(r, pausa));
+    try{ t.res(await t.fn()); }
+    catch(e){ t.rej(e); }
+    finally{ __gsUltimo = Date.now(); __gsBusy = false; setTimeout(__gsRun, 0); }
+  })();
+}
+function gsSerial(fn, prio){
+  /* nota 188b: quando il cliente CLICCA (prio 2) il prefetch in corso viene
+     annullato e quello in coda buttato: non deve mai far aspettare una richiesta
+     vera (era la causa dei "ci mette tanto" nell'invio finale). */
+  if((prio || 0) >= 2){
+    try{ if(__gsPrefetchAC) __gsPrefetchAC.abort(); }catch(e){}
+    for(let i = __gsCoda.length - 1; i >= 0; i--){ if(!__gsCoda[i].prio) __gsCoda.splice(i, 1); }
+  }
+  return new Promise((res, rej) => { __gsCoda.push({ fn, prio: prio || 0, res, rej }); __gsRun(); });
+}
+async function gsGet(url, ms, prio){
+  const uno = async () => {
+    const AC = (typeof AbortController !== 'undefined') ? new AbortController() : null;   /* nei test non c'è */
+    const to = AC ? setTimeout(() => AC.abort(), ms || 25000) : 0;
+    if(!prio && AC) __gsPrefetchAC = AC;
+    try{
+      const r = await fetch(url, AC ? { cache: 'no-store', signal: AC.signal } : { cache: 'no-store' });
+      if(r && r.ok === false) throw new Error('HTTP ' + r.status);
+      let txt = '';
+      try{ txt = await r.text(); }catch(e){}
+      if(txt.trim().startsWith('{')) return JSON.parse(txt);
+      const jj = await r.json();                 /* risposta senza .text() */
+      if(jj && typeof jj === 'object') return jj;
+      throw new Error('risposta non JSON');
+    } finally { if(to) clearTimeout(to); if(!prio && AC && __gsPrefetchAC === AC) __gsPrefetchAC = null; }
+  };
+  return gsSerial(async () => {
+    try{ return await uno(); }
+    catch(e){
+      if(e && (e.name === 'AbortError' || /abort/i.test(String(e.message || '')))) throw e;   /* annullata: niente retry */
+      await new Promise(r => setTimeout(r, 1200));   // secondo tentativo
+      return await uno();
+    }
+  }, prio);
+}
+
 function setTariffe(list){ TARIFFE = list; }
 
 // materia dal nome della CTE (stessa regola del watcher): "…GAS base…" → gas,
@@ -6227,14 +6283,13 @@ function slotScrivi(ymd, slots){
   __slotMem.set(ymd, v);
   try{ localStorage.setItem('ddm_slot_' + ymd, JSON.stringify(v)); }catch(e){}
 }
-async function caricaSlot(ymd){
+async function caricaSlot(ymd, prio){
   const cache = slotLeggi(ymd);
   if(cache) return cache;
   if(__slotVolo.has(ymd)) return __slotVolo.get(ymd);
   const p = (async () => {
     try{
-      const r = await fetch(GOOGLE_SCRIPT_URL + '?mode=disponibilita&data=' + ymd, { cache: 'no-store' });
-      const j = await r.json();
+      const j = await gsGet(GOOGLE_SCRIPT_URL + '?mode=disponibilita&data=' + ymd, 25000, prio || 0);
       const occ = new Set((j && j.occupate) || []);
       __slotCalSync = (j && j.calendario === 'si') ? true : ((j && j.calendario === 'errore') ? false : null);
       const slots = SLOT_ORARI.map(s => ({ slot: s, libero: !occ.has(s) }));
@@ -6251,10 +6306,12 @@ function prefetchSlot(){
   try{
     if(Date.now() - __prefetchSlotTs < SLOT_TTL) return;
     __prefetchSlotTs = Date.now();
-    giorniSlot().slice(0, 5).forEach(d => {
-      const ymd = d.toISOString().slice(0, 10);
+    const g = giorniSlot();
+    const ordine = [1, 0, 2, 3, 4].filter(i => g[i]);   /* prima il giorno proposto (domani) */
+    ordine.forEach(i => {
+      const ymd = g[i].toISOString().slice(0, 10);
       if(slotLeggi(ymd)) return;
-      caricaSlot(ymd).catch(() => {});   /* in parallelo: 5 JSON piccoli, non blocca il disegno */
+      caricaSlot(ymd).catch(() => {});   /* in coda: la prima parte subito, le altre a ruota */
     });
   }catch(e){}
 }
@@ -6347,7 +6404,7 @@ async function pickGiorno(i){
     const inCache = !!slotLeggi(ymd2);                     /* nota 186 */
     if(!inCache && boxM) boxM.innerHTML = '<div class="alert info" style="margin-top:0">🗓 Un attimo: verifichiamo gli orari disponibili sul calendario del consulente…</div>';
     try{
-      const slots = await caricaSlot(ymd2);
+      const slots = await caricaSlot(ymd2, 2);   /* nota 188: click del cliente = priorità massima */
       if(state.prenota.giorno !== i) return;               // il cliente ha cambiato giorno nel frattempo
       state.prenota.slots = slots;
       state.prenota.calSync = __slotCalSync;               /* nota 109 */
@@ -6906,8 +6963,40 @@ async function inviaViaGoogle(oggetto, corpo, dest, extra){
       payload.bollette = generati.concat((Array.isArray(payload.bollette) ? payload.bollette : []).slice(0, Math.max(0, 8 - generati.length)));
       delete payload.allegatiExtra;
     }
-    await fetch(GOOGLE_SCRIPT_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(payload) });
-    return true;
+    /* nota 189: la POST con MOLTI allegati (base64) può superare il limite del
+       servizio e tornare 500. Si tiene il totale sotto ~9 MB: prima i file
+       generati (PDA, privacy, CTE), poi le bollette più piccole. */
+    try{
+      let testo = JSON.stringify(payload);
+      if(testo.length > 9_000_000 && Array.isArray(payload.bollette)){
+        payload.bollette = payload.bollette.slice().sort((a, b) => (a.base64 || '').length - (b.base64 || '').length);
+        while(payload.bollette.length && testo.length > 9_000_000){
+          payload.bollette.pop();
+          testo = JSON.stringify(payload);
+        }
+        if(!payload.bollette.length) payload.corpo = String(payload.corpo || '').slice(0, 18000) + '\n\n[Allegati troppo pesanti: chiedili al cliente o via WhatsApp]';
+      }
+      var __testoInvio = JSON.stringify(payload);
+    }catch(e){ var __testoInvio = JSON.stringify(payload); }
+    /* nota 189: invio VERIFICABILE (mode cors) con 3 tentativi: prima, con
+       no-cors, una risposta 500 restava invisibile e il cliente vedeva
+       "inviata" una richiesta che l'ufficio non aveva ricevuto. */
+    for(let tent = 1; tent <= 3; tent++){
+      const ac = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      const to = ac ? setTimeout(() => ac.abort(), 30000) : 0;
+      try{
+        const r = await fetch(GOOGLE_SCRIPT_URL, ac
+          ? { method: 'POST', mode: 'cors', headers: { 'Content-Type': 'text/plain' }, body: __testoInvio, signal: ac.signal }
+          : { method: 'POST', mode: 'cors', headers: { 'Content-Type': 'text/plain' }, body: __testoInvio });
+        let j = null;
+        try{ const t = await r.text(); if(t.trim().startsWith('{')) j = JSON.parse(t); }catch(e){}
+        if(r.ok && (!j || j.ok !== false)) return true;
+        console.log('Invio tentativo ' + tent + ': HTTP ' + r.status);
+      }catch(e){ console.log('Invio tentativo ' + tent + ': ' + String(e && e.message || e).slice(0, 70)); }
+      finally { if(to) clearTimeout(to); }
+      await new Promise(r2 => setTimeout(r2, 1200 * tent));
+    }
+    return false;
   } catch(e){ return false; }
 }
 
@@ -8685,7 +8774,7 @@ async function ordGenera(){
     `<div class="spinner" style="margin:0 auto"></div>`+
     `<p class="sub" id="praticaMsg" style="margin-top:10px">Preparo la pratica e il modulo PDA compilato…</p>`+
     `<div style="height:10px;background:#e8eef6;border-radius:99px;overflow:hidden;margin:14px auto;max-width:420px"><div id="praticaBar" style="height:100%;width:5%;background:linear-gradient(90deg,#0c5a9e,#10365f);transition:width .3s"></div></div>`+
-    `<p class="muted" style="font-size:.85rem">Non chiudere questa pagina: ci vogliono pochi secondi.</p>`+
+    `<p class="muted" style="font-size:.85rem">Non chiudere questa pagina: l'invio può richiedere fino a mezzo minuto (allega i documenti).</p>`+
     `</div>`;
   window.__ordInCorso = true;
   /* nota 132: se qualcosa si pianta, dopo 90 s la pagina torna chiudibile */
@@ -10420,12 +10509,12 @@ const DDM_CTE_EST_B64 = {"EST ENERGY RES - CTE_EST_PIU_CONTROLLO_FLAT_CASA_LUCE_
    e poi viene spento insieme al PC dell'ufficio (nota 30). */
 /* nota 174: elenco nomi dell'archivio Google (una volta per sessione) */
 let __cteNomi = null;
+const __cteBytes = new Map();   /* nota 189b: PDF già scaricati (max 4) */
 async function cteNomiArchivio(){
   if(__cteNomi) return __cteNomi;
   __cteNomi = [];
   try{
-    const r = await fetch(GOOGLE_SCRIPT_URL + '?mode=elenco_cte', { cache: 'store' });
-    const j = await r.json();
+    const j = await gsGet(GOOGLE_SCRIPT_URL + '?mode=elenco_cte', 25000, 2);   /* nota 188 */
     if(j && Array.isArray(j.nomi)) __cteNomi = j.nomi.map(String);
   }catch(e){ console.log('elenco CTE non disponibile: ' + String(e.message || e).slice(0, 60)); }
   return __cteNomi;
@@ -10451,17 +10540,25 @@ async function cteScarica(nomeCte){
      "CTE non recuperabile: SORGENIA RES - NEXTENERGY_GAS_24_N1".
      Se il nome non è un file si risolve sull'elenco dell'archivio Google. */
   nomeCte = await cteRisolvi(nomeCte);
+  /* nota 189b: la stessa CTE può servire due volte (anteprima + allegato
+     all'invio): si tiene il PDF già scaricato, max 4 documenti. */
+  const memo = __cteBytes.get(String(nomeCte));
+  if(memo) return memo;
   if(typeof GOOGLE_SCRIPT_URL !== 'undefined' && GOOGLE_SCRIPT_URL){
     try{
-      const r = await fetch(GOOGLE_SCRIPT_URL + '?mode=leggi_cte&nome=' + encodeURIComponent(nomeCte), { cache: 'no-store' });
-      const j = await r.json();
-      if(j && j.b64) { console.log('CTE dall\'archivio Google: ' + String(j.nome || nomeCte).slice(-46)); return __ddmU8(j.b64); }
+      const j = await gsGet(GOOGLE_SCRIPT_URL + '?mode=leggi_cte&nome=' + encodeURIComponent(nomeCte), 30000, 2);
+      if(j && j.b64) {
+        console.log('CTE dall\'archivio Google: ' + String(j.nome || nomeCte).slice(-46));
+        const u8 = __ddmU8(j.b64);
+        try{ __cteBytes.set(String(nomeCte), u8); if(__cteBytes.size > 4) __cteBytes.delete(__cteBytes.keys().next().value); }catch(e){}
+        return u8;
+      }
       throw new Error(j && j.ko ? j.ko : 'risposta senza b64');
     } catch(e){ console.log('CTE non su Google: ' + String(e.message || e).slice(0, 70)); }
   }
   const map = (typeof DDM_CTE_EST_B64 !== 'undefined' && DDM_CTE_EST_B64) || {};
   const chiave = Object.keys(map).find(k => k === nomeCte || k.slice(-52) === String(nomeCte || '').slice(-52));
-  if(chiave){ console.log('CTE dal pacchetto incorporato: ' + chiave.slice(-46)); return __ddmU8(map[chiave]); }
+  if(chiave){ console.log('CTE dal pacchetto incorporato: ' + chiave.slice(-46)); const u8 = __ddmU8(map[chiave]); try{ __cteBytes.set(String(nomeCte), u8); }catch(e){} return u8; }
   throw new Error('CTE non recuperabile: ' + String(nomeCte || '').slice(-50));
 }
 
