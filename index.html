@@ -5145,14 +5145,30 @@ function pulisciNotaCte(s){
   if(/^[a-zà-ù]/.test(t)) return '';                        // frammento tagliato a metà frase: inutile sulla card
   return t;
 }
-/* nota 176: su una card luce+gas la penale può venire da UNA sola delle due CTE
-   (Sorgenia: tabella per potenza nella CTE luce; la CTE gas dice solo "modalità e
-   oneri per il recesso", senza importo). Va detto sulla card, altrimenti sembra
-   che anche il gas abbia una penale. */
+/* nota 176/182: la clausola della penale può stare in UNA sola delle due CTE, ma
+   non sempre vale per una sola fornitura. MAGIS scrive "4 €/mese … per ciascun
+   punto di prelievo" (vale per luce E gas): lì la nota "solo luce" era sbagliata.
+   Si dice "solo luce/gas" SOLO quando la clausola è legata a una materia:
+   tabella per potenza impegnata (POD/kW) oppure POD/PDR citato esplicitamente. */
+function penaleSoloMateria(o){
+  if(!o || !o.__penaleMat || !(o.luce && o.gas)) return '';
+  const v = o.vincolo || {};
+  /* 1) l'ambito deciso dal parser sul testo della clausola (nota 182) */
+  if(v.penale_ambito === 'luce' || v.penale_ambito === 'gas') return v.penale_ambito;
+  /* 2) tabella per potenza impegnata / importo per kW = fornitura luce */
+  const tab = (typeof penaleTabellaO === 'function') ? penaleTabellaO(o) : [];
+  if(tab.length || v.penale_kw) return 'luce';
+  /* 3) POD/PDR citati nella clausola raccolta */
+  const t = String(v.penale_testo || '') + ' ' + String(v.penale_note || '');
+  const pod = /\bPOD\b/i.test(t), pdr = /\bPDR\b/i.test(t);
+  if(pod && !pdr) return 'luce';
+  if(pdr && !pod) return 'gas';
+  return '';                                        /* importo generico: tutte e due */
+}
 function etichettaPenaleMat(o){
-  const m = o && o.__penaleMat;
-  if(!m || !(o.luce && o.gas)) return '';
-  return ' <span style="font-size:.72rem;color:#8a5a00">(clausola nella CTE ' + (m === 'luce' ? 'luce' : 'gas') + ')</span>';
+  const m = penaleSoloMateria(o);
+  if(!m) return '';
+  return ' <span style="font-size:.72rem;color:#8a5a00">(solo fornitura ' + (m === 'luce' ? 'luce' : 'gas') + ')</span>';
 }
 /* penale: c'è chi la esprime "una volta" (fino a X €) e chi "al mese" (X € per
    ogni mese residuo). Il registro porta l'importo ma non sempre il criterio:
@@ -5222,7 +5238,7 @@ function notaVincoloCard(o){
   if(penTesto){
     const tipo = ({ una_tantum: 'una tantum', mese: 'al mese', tabella: 'a tabella', formula: 'a formula', da_verificare: 'da verificare' })[(v && v.penale_tipo) || ''] || '';
     const breve = penTesto.length > 190 ? penTesto.slice(0, 190).replace(/\s+\S*$/, '') + '…' : penTesto;
-    righe.push('⚠️ <b>Penale / oneri di recesso</b>' + (tipo ? ' (' + tipo + ')' : '') + (o.__penaleMat && o.luce && o.gas ? ' <span style="color:#8a5a00">— clausola della CTE ' + (o.__penaleMat === 'luce' ? 'luce' : 'gas') + '</span>' : '') + ' — se esci prima della scadenza: ' + esc(breve) +
+    righe.push('⚠️ <b>Penale / oneri di recesso</b>' + (tipo ? ' (' + tipo + ')' : '') + (penaleSoloMateria(o) ? ' <span style="color:#8a5a00">— solo fornitura ' + (penaleSoloMateria(o) === 'luce' ? 'luce' : 'gas') + '</span>' : '') + ' — se esci prima della scadenza: ' + esc(breve) +
       (penTesto.length > 190 ? '<details style="margin-top:4px"><summary style="cursor:pointer;font-size:.78rem">leggi il testo della CTE</summary><div style="margin-top:4px;color:var(--muted)">' + esc(penTesto) + '</div></details>' : ''));
   }
   const sconti = ver.filter(x => x.sconti);
@@ -6010,9 +6026,12 @@ function vOffertaDettaglio(){
 function penaleTestoBreve(o){
   const v = (o && o.vincolo) || {};
   if(!v.penale) return 'Nella CTE non risulta un onere di recesso anticipato.';
-  /* nota 176: la clausola della penale sta in UNA sola delle due CTE (Sorgenia:
-     luce); l'altra non la riporta. Va detto, senza inventare che l'altra sia esente. */
-  const soloMat = (o.__penaleMat && o.luce && o.gas) ? (' La clausola della penale è scritta nella CTE ' + (o.__penaleMat === 'luce' ? 'LUCE' : 'GAS') + '; la CTE ' + (o.__penaleMat === 'luce' ? 'GAS' : 'LUCE') + ' non la riporta.') : '';
+  /* nota 182: la nota vale solo quando la clausola è legata a una fornitura */
+  const soloMat = (() => {
+    const m = penaleSoloMateria(o);
+    if(!m) return '';
+    return ' La penale è prevista solo per la fornitura ' + (m === 'luce' ? 'LUCE' : 'GAS') + ' (la clausola cita ' + (m === 'luce' ? 'POD/potenza' : 'PDR') + ').';
+  })();
   const f = penaleFormulaO(o);
   if(f) return 'Onere a formula: ' + f + '. L\'importo esatto lo calcola il gestore al recesso.';
   const tab = penaleTabellaO(o);
@@ -6087,7 +6106,11 @@ function creaChatOfferta(o){
       : '; penale fino a ' + eurP(v.penale_eur);
     righe.push('- Vincolo/garanzia: ' + ((v.mesi || v.garanzia_mesi) + ' mesi') + comeVa);
   }
-  if(o.__penaleMat && o.luce && o.gas) righe.push('- La clausola della penale è scritta nella CTE ' + (o.__penaleMat === 'luce' ? 'LUCE' : 'GAS') + '; la CTE ' + (o.__penaleMat === 'luce' ? 'GAS' : 'LUCE') + ' non la riporta. Dillo se parli di penale, senza attribuirla a tutte e due.');
+  if(o.__penaleMat && o.luce && o.gas){
+    const sm = penaleSoloMateria(o);
+    if(sm) righe.push('- La penale vale SOLO per la fornitura ' + (sm === 'luce' ? 'LUCE' : 'GAS') + ' (clausola su ' + (sm === 'luce' ? 'POD/potenza' : 'PDR') + '): non attribuirla all\'altra.');
+    else righe.push('- La penale vale per ENTRAMBE le forniture (luce e gas): NON dire che è solo della luce o solo del gas.');
+  }
   if(o.validaFino) righe.push('- Offerta valida fino al ' + dF(o.validaFino));
   if(o.fasciaLuce || o.fasciaGas) righe.push('- Fasce: ' + String(fasciaTag(o) || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
   righe.push('DATI DELLA BOLLETTA DEL CLIENTE:');
