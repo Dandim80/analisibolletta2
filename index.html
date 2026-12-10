@@ -227,6 +227,10 @@ label.fl{display:block;font-weight:600;font-size:.9rem;margin-bottom:6px;align-s
 .cte-ov-bar .x{border:0;background:#f1f5f9;border-radius:99px;width:34px;height:34px;font-size:1rem;font-weight:700;cursor:pointer;color:#22303f;flex:0 0 auto}
 .cte-ov-bar .x:hover{background:#e2e8f0}
 .cte-ov iframe{flex:1;width:100%;border:0;background:#fff}
+/* nota 192: card ridotte all'essenziale (gestore + risparmio): il resto si apre con "Apri" */
+.card-open > summary{list-style:none;outline:none}
+.card-open > summary::-webkit-details-marker{display:none}
+.card-open[open] > summary{color:#0c5a9e}
 @media(min-width:900px){.cte-ov-sheet{width:min(1100px,94vw);height:92vh;border-radius:14px}}
 /* nota 146t: l'animazione CSS riporta la pillola fuori schermo a 2,3 s
    in aggiunta al timer JavaScript (2 s). Non è una correzione di un blocco
@@ -5546,6 +5550,9 @@ ${list.map((o,ix)=>{
 </div>` : ''}
       ${fuoriF ? `<div style="margin:12px 0 2px;background:#fff7e6;border:1.5px solid #d97706;border-radius:10px;padding:12px 14px;font-size:.92rem">🔒 <b>Non per la tua fornitura</b> — ${fuoriF === 'potenza' ? 'potenza' : 'consumo'} fuori fascia${fOutTxt ? ' (riservata a ' + fOutTxt + ')' : ''}.<br><span style="color:var(--muted);font-size:.82rem">Risparmio teorico ${rStr}, ma i tuoi dati non rientrano nei requisiti: non viene proposta. Vedi le card in alto, compatibili con la tua fornitura.</span></div>`
         : (rStr ? `<div style="margin:12px 0 2px;background:${best ? 'var(--card)' : 'var(--primary-100)'};border-radius:10px;padding:12px 14px;font-size:.95rem;cursor:pointer" onclick="apriSchedaOfferta(${ix})" title="Clicca per leggere la scheda completa di questa offerta">⚡ Risparmio stimato rispetto alla tua bolletta: <b style="color:var(--primary-600);font-size:1.25rem;font-family:var(--font-display)">${rStr}</b><br><span style="color:var(--muted);font-size:.8rem">${ridSconto(o) ? 'IVA inclusa, sulla parte energia: comprende il −' + ridSconto(o).pct + ' che si ottiene <b>solo attivando il RID bancario</b>.' : 'IVA inclusa, sulla parte energia.'}</span></div>` : '')}
+      ${fuoriF ? '' : ''}
+      <details class="card-open" style="margin-top:10px">
+      <summary style="cursor:pointer;font-size:.9rem;font-weight:800;color:#0c5a9e;padding:4px 0">▾ Apri — prezzi, quota, vincoli e come aderire</summary>
       ${fuoriF ? '' : `<div class="specs">
         ${o.luce && !o.luceScontata && !o.luceRid ? `<div><b>${o.mistoLuce && r.detL ? eur2(r.detL.netto) + '/kWh' : o.luce}</b><br>${o.mistoLuce && r.detL ? 'Prezzo effettivo Luce (fisso + variabile sul tuo consumo)' : 'Prezzo energia Luce'}${o.luceVariabile && !(o.mistoLuce && r.detL) ? ' <span class="badge" style="font-size:.7rem">variabile PUN</span>' : ''}${o.mistoLuce && r.detL ? `<br><span style="font-size:.72rem;color:var(--muted)">in scheda ${o.luce} oltre soglia</span>` : ''}</div>` : ''}
         ${(o.luceScontata || o.luceRid) ? `<div><b>${o.luceRid || o.luceScontata}</b><br>Prezzo energia Luce${o.luceScontata && o.luceRid ? ` (sconto −${o.pctL}% già incluso + RID −${o.pctDomL}% solo con addebito bancario)` : (o.luceScontata ? ` (sconto −${o.pctL}% già incluso)` : ` (RID −${o.pctDomL}% solo con addebito bancario)`)}</div>` : ''}
@@ -5572,6 +5579,7 @@ ${list.map((o,ix)=>{
       ${fuoriF ? '' : `<div class="sub" style="margin-top:12px;font-size:.78rem">⏳ ${o.validaFino ? 'Offerta in validità fino a <b>' + dF(o.validaFino) + '</b> — ' : ''}la compagnia può modificarla o ritirarla in anticipo senza preavviso (fine promozione o esaurimento dei volumi). Ti interessa? Completa la richiesta ora, o il più presto possibile.</div>`}
       ${!fuoriF && inCorso ? '<div class="hint" style="margin-top:12px">↻ La richiesta per questa offerta è già iniziata: i bottoni qui sotto la <b>riprendono dal punto raggiunto</b>, i dati compilati restano al loro posto.</div>' : ''}
       ${(fuoriF && !inCorso) ? '' : (inCorso ? `<button class="btn btn-primary" style="margin-top:12px" onclick="avviaOrdine('${gA}', '${cA}')">▶ Continua la richiesta da dove l'hai lasciata</button>` : `<button class="btn btn-primary" style="margin-top:12px" onclick="apriSchedaOfferta(${ix})">📄 Maggiori info: prezzi, vincoli e dubbi</button>`)}
+      </details>
 
 
     </div>`; }).join('')}
