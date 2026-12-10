@@ -4940,6 +4940,7 @@ function stimaCorpo(){
     ${(state.storia && state.storia.length) ? '<button class="btn-back-top" onclick="goBack()">← Torna indietro</button>' : ''}
   </div>
     <p class="sub">${subTxt}</p>
+    ${boxPrezzoNonLetto(l, g)}
     <button class="v6-toggle" onclick="v6Toggle(this)">Mostra dettagli</button>
     ${(state.analisi && state.analisi.motivo_nc) ? `<div class="alert info">⚠ ${state.analisi.motivo_nc}. I numeri qui sotto usano i consumi medi e il prezzo variabile di mercato (PUN/PSV del mese + spread): ricarica la bolletta vera per il confronto reale.</div>` : ''}
 
@@ -4988,7 +4989,6 @@ function stimaCorpo(){
     ${!(l.alla_cadenza || g.alla_cadenza) && (l.tipo_prezzo || g.tipo_prezzo || l.periodo || g.periodo) ? `<div class="alert info">Prezzo: <b>${[l.tipo_prezzo && 'luce ' + tipoPrezStr(l.tipo_prezzo), g.tipo_prezzo && 'gas ' + tipoPrezStr(g.tipo_prezzo)].filter(Boolean).join(' · ') || 'da verificare'}</b>${(l.periodo || g.periodo) ? ` · periodo fattura ${dF((l.periodo || g.periodo).dal)} – ${dF((l.periodo || g.periodo).al)}` : ''}.</div>` : ''}
     ${(l.ribassato || g.ribassato) ? `<div class="alert info">Abbiamo aggiornato in automatico i prezzi PUN/PSV con l’ultimo prezzo variabile disponibile.</div>` : ''}
     <div class="alert info v6-solo-pc">Stima preliminare sulla parte energia: rete, trasporto e accise sono regolate da ARERA e invariate dal cambio gestore (si annullano nel confronto). IVA 10% o 22% stimata.</div>
-    ${boxPrezzoNonLetto(l, g)}
     `;
 }
 function vStima(){ return vOfferte(); }   /* la vecchia schermata stima è ora LA pagina offerte (pagina unica) */
