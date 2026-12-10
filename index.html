@@ -4831,7 +4831,8 @@ function boxPrezzoNonLetto(l, g){
     return '<div style="display:flex;align-items:center;gap:8px;margin-top:7px">'
       + '<input id="pnl-' + m + '" inputmode="decimal" value="' + vs + '" placeholder="' + (m === 'luce' ? 'Prezzo luce €/kWh, es. 0,138' : 'Prezzo gas €/Smc, es. 0,84') + '" style="flex:1;min-width:0;padding:7px 9px;border:1px solid #cfd8e6;border-radius:8px;font-size:.9rem">'
       + '</div>'
-      + '<div style="margin:3px 0 0;font-size:.68rem;line-height:1.3;opacity:.8">' + hintRigaPrezzo(m) + '</div>';
+      + '<div style="margin:3px 0 0;font-size:.68rem;line-height:1.3;opacity:.8">' + hintRigaPrezzo(m) + '</div>'
+      + '<details style="margin-top:4px"><summary style="cursor:pointer;font-size:.7rem;color:#0c5a9e">📄 Dove lo trovo? Guarda l\'esempio</summary>' + esempioRigaPrezzo(m) + '</details>';
   };
   const senzaBol = !!(state.analisi && state.analisi.senza_bolletta);
   const titoloBox = senzaBol ? ('Prezzo ' + campi.join(' e ') + ' di mercato') : ('Prezzo ' + campi.join(' e ') + ' non letto');
@@ -4843,6 +4844,21 @@ function boxPrezzoNonLetto(l, g){
     + campi.map(campo).join('')
     + '<div id="pnlErr"></div>'
     + '<button class="btn btn-primary" style="margin-top:8px;padding:6px 14px;font-size:.85rem" onclick="ricalcolaPrezzoManuale()">Ricalcola</button>'
+    + '</div>';
+}
+/* nota 190: un ESEMPIO visivo di dove sta il prezzo in bolletta (scontrino
+   dell'energia/gas): il cliente vede la riga giusta e cosa copiare. */
+function esempioRigaPrezzo(m){
+  const luce = m === 'luce';
+  const R = (k, v, hl) => '<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 7px;' + (hl ? 'background:#fff3c4;border-radius:5px;font-weight:800' : '') + '">'
+    + '<span style="' + (hl ? '' : 'color:#5b6b7d') + '">' + k + '</span><span style="white-space:nowrap">' + v + '</span></div>';
+  return '<div style="margin:5px 0 2px;border:1px dashed #b9c6d6;border-radius:8px;padding:6px 8px;background:#fff;font-size:.68rem;line-height:1.35">'
+    + '<div style="font-weight:800;margin-bottom:3px;color:#0c5a9e">' + (luce ? 'Scontrino dell\'energia (esempio)' : 'Scontrino del gas (esempio)') + '</div>'
+    + R('Totale da pagare', luce ? '78,90 €' : '64,20 €')
+    + R(luce ? 'di cui spesa per la vendita di energia elettrica' : 'di cui spesa per la vendita di gas naturale', '')
+    + R(luce ? 'Prezzo unitario medio' : 'Prezzo unitario medio', luce ? '0,138013 €/kWh' : '0,8412 €/Smc', true)
+    + '<div style="margin-top:4px;color:#8a5a00">↑ questo è il numero da scrivere nel campo qui sopra (con la virgola: '
+    + (luce ? '0,138013' : '0,8412') + '). Non il totale in euro.</div>'
     + '</div>';
 }
 function ricalcolaPrezzoManuale(){
