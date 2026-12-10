@@ -5837,7 +5837,6 @@ async function mostraCte(nome, box){
     __cteBlobUrl = URL.createObjectURL(new Blob([u8], { type: 'application/pdf' }));
     el.innerHTML = '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0;align-items:center">'
       + '<button class="btn btn-ghost" style="width:auto;padding:7px 12px;font-size:.8rem" onclick="apriCteFull()">⛶ Tutto schermo</button>'
-      + '<a class="btn btn-ghost" style="width:auto;padding:7px 12px;font-size:.8rem;text-decoration:none" href="' + __cteBlobUrl + '" download="' + ordEsc(nome) + '">⬇ Scarica il PDF</a>'
       + (__pdfInlineNo ? '<a class="btn btn-ghost" style="width:auto;padding:7px 12px;font-size:.8rem;text-decoration:none" href="' + __cteBlobUrl + '" target="_blank" rel="noopener">↗ Apri il PDF</a>' : '')
       + '</div>'
       + '<iframe src="' + __cteBlobUrl + '#view=FitH" title="CTE ' + ordEsc(nome) + '" loading="lazy" '
