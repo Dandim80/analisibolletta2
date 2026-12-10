@@ -217,6 +217,17 @@ label.fl{display:block;font-weight:600;font-size:.9rem;margin-bottom:6px;align-s
 .prog-steps span.fatto{border-color:rgba(23,153,79,.3);color:var(--muted);text-decoration:line-through}
 .toast{position:fixed;bottom:calc(76px + env(safe-area-inset-bottom));left:50%;transform:translate(-50%,220px);opacity:0;pointer-events:none;background:rgba(16,54,95,.88);color:#fff;border:none;padding:8px 16px;border-radius:999px;font-size:.8rem;transition:transform .35s,opacity .35s;z-index:99;max-width:80vw;box-shadow:0 4px 14px rgba(16,40,80,.18)}
 .toast.show{transform:translate(-50%,0);opacity:1;pointer-events:auto;animation:toastVia 2.3s forwards}
+/* nota 179: anteprima CTE a tutto schermo, stile Drive: il PDF sta SOPRA la pagina
+   (che resta sotto, ferma), si chiude con la X, con un clic fuori o con Esc. */
+.cte-ov{position:fixed;inset:0;background:rgba(10,25,40,.72);z-index:9999;display:flex;align-items:center;justify-content:center}
+.cte-ov-sheet{background:#fff;width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden}
+.cte-ov-bar{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid rgba(16,54,95,.15);background:#fff;flex:0 0 auto}
+.cte-ov-bar b{font-size:.86rem;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cte-ov-bar .apri{font-size:.78rem;color:var(--primary);text-decoration:none;white-space:nowrap}
+.cte-ov-bar .x{border:0;background:#f1f5f9;border-radius:99px;width:34px;height:34px;font-size:1rem;font-weight:700;cursor:pointer;color:#22303f;flex:0 0 auto}
+.cte-ov-bar .x:hover{background:#e2e8f0}
+.cte-ov iframe{flex:1;width:100%;border:0;background:#fff}
+@media(min-width:900px){.cte-ov-sheet{width:min(1100px,94vw);height:92vh;border-radius:14px}}
 /* nota 146t: l'animazione CSS riporta la pillola fuori schermo a 2,3 s
    in aggiunta al timer JavaScript (2 s). Non è una correzione di un blocco
    osservato: il difetto vero era lo stato nascosto, vedi nota 146u */
@@ -553,7 +564,7 @@ const FORNITORI = ['Enel','Eni','A2A','Acea','Edison','ENGIE','Sorgenia','Illumi
 /* ---------- Helpers ---------- */
 const $ = s => document.querySelector(s);
 function toast(msg){ if(!msg) return; const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(()=>t.classList.remove('show'), 2000); }   /* nota 146s: 2 s e mai pillola vuota */
-function go(view){ if(VIEW && view !== VIEW && state.storia) state.storia.push(VIEW); render(view); window.scrollTo(0,0); }
+function go(view){ try{ chiudiCteFull(); }catch(e){} if(VIEW && view !== VIEW && state.storia) state.storia.push(VIEW); render(view); window.scrollTo(0,0); }
 /* pulsante indietro: riprende la pagina precedente con TUTTI i dati che
    c'erano prima (state non si tocca: wizard, analisi e scelta restano intatti) */
 function goBack(){
@@ -4089,6 +4100,8 @@ function mappaRegistro(reg){
     return {
       gestore: gestReale(g, x.cte),
       nome_cte: String(x.cte || '').replace(/\.pdf$/i, '').replace(/-CTE-\d{4}-\d{2}-\d{2}$/i, ''),
+      cte_file: String(x.cte || ''),   /* nota 174: nome file VERO (la card mostra il nome pulito) */
+      __penale_mat: (x.vincolo && x.vincolo.penale) ? materia : '',   /* nota 176 */
       materia_solo: materia,
       cluster: clus(x),
       prezzo_kwh: l ? (t.prezzo_kwh || 0) : 0,
@@ -4190,7 +4203,15 @@ function mappaRegistro(reg){
            prezzo mostra la sua CTE). Senza questi campi la card restava
            senza prezzi ("Su richiesta") */
         cte_luce: String((mainL || {}).cte || ''),
-        cte_gas: String((mainG || {}).cte || '')
+        cte_gas: String((mainG || {}).cte || ''),
+        /* nota 176: la penale appartiene a UNA delle due CTE (Sorgenia: solo luce).
+           Servono a dirlo sulla card, altrimenti sembra che il gas abbia una penale. */
+        __penale_mat: (() => {
+          const ha = v => !!(v && v.penale);
+          if(ha((mainL || {}).vincolo)) return 'luce';
+          if(ha((mainG || {}).vincolo)) return 'gas';
+          return '';
+        })()
       });
     } else if(okL && okG){   /* 13/11: cluster diversi (es. Enel: luce business + gas consumer) → due schede separate: il privato vede il gas consumer, l'azienda la luce business */
       out.push(mappa(glR, mainL, 'luce'), mappa(ggR, mainG, 'gas'));
@@ -4381,12 +4402,14 @@ function offerteTrasparenti(){
         fasciaGas: gas ? (t.fascia_gas || null) : null,
         fasceLuce: luce ? (t.fasce_luce || null) : null,
         nomeCte: t.nome_cte || '',
+        cteFile: t.cte_file || '',
         /* nota 49: le CTE della card combinata (una per materia) */
         cteLuce: t.cte_luce || '',
         cteGas: t.cte_gas || '',
         cluster: t.cluster || '',
         solo_rid: !!t.solo_rid,
         vincolo: t.vincolo || null,
+        __penaleMat: t.__penale_mat || '',
         validaFino: t.valida_fino || ''
       };
     })
@@ -4926,8 +4949,11 @@ function offertePerGestore(){
         nomeCte: f + ' (luce + gas)',
         __luceCte: pulisciCte(e.luce.nomeCte || ''),
         __gasCte: pulisciCte(e.gas.nomeCte || ''),
+        __luceFile: String(e.luce.cteFile || e.luce.nomeCte || ''),
+        __gasFile: String(e.gas.cteFile || e.gas.nomeCte || ''),
         solo_rid: !!(e.luce.solo_rid || e.gas.solo_rid),
         vincolo: (vl && (vl.mesi || vl.penale)) ? vl : (vg || vl || null),
+        __penaleMat: (vl && vl.penale) ? 'luce' : ((vg && vg.penale) ? 'gas' : ''),
         validaFino: e.luce.validaFino || e.gas.validaFino || ''
       });
       acc.__tot_max_imp = risparmioOfferta(acc).tot_max_imp;
@@ -4963,6 +4989,8 @@ function offertePerGestore(){
           const nomeL2 = pulisciCte(o.cteLuce || o.nomeCte || ''), nomeG2 = pulisciCte(o.cteGas || '');
           const cd = Object.assign({}, o, {
             __luceCte: nomeL2, __gasCte: nomeG2,
+            __luceFile: String(o.cteLuce || (o.cteGas ? '' : o.cteFile) || ''),
+            __gasFile: String(o.cteGas || ''),
             nomeCte: [nomeL2, nomeG2].filter(Boolean).join(' + ')
           });
           cd.__tot_max_imp = risparmioOfferta(cd).tot_max_imp;
@@ -5001,7 +5029,9 @@ function offertePerGestore(){
     const nomeG = pulisciCte((gasBest && (gasBest.nomeCte || gasBest.cteGas)) || '');
     const m = Object.assign({}, primary, {
       __luceCte: usaL ? nomeL : '',
-      __gasCte: usaG ? nomeG : ''
+      __gasCte: usaG ? nomeG : '',
+      __luceFile: usaL ? String((luceBest && (luceBest.cteFile || luceBest.nomeCte || luceBest.cteLuce)) || '') : '',
+      __gasFile: usaG ? String((gasBest && (gasBest.cteFile || gasBest.nomeCte || gasBest.cteGas)) || '') : ''
     });
     /* il nome CTE è OBBLIGATORIO: senza nome la materia non si mostra — una
        card che parla della CTE gas e inserisce anche prezzi luce di un'altra
@@ -5115,6 +5145,15 @@ function pulisciNotaCte(s){
   if(/^[a-zà-ù]/.test(t)) return '';                        // frammento tagliato a metà frase: inutile sulla card
   return t;
 }
+/* nota 176: su una card luce+gas la penale può venire da UNA sola delle due CTE
+   (Sorgenia: tabella per potenza nella CTE luce; la CTE gas dice solo "modalità e
+   oneri per il recesso", senza importo). Va detto sulla card, altrimenti sembra
+   che anche il gas abbia una penale. */
+function etichettaPenaleMat(o){
+  const m = o && o.__penaleMat;
+  if(!m || !(o.luce && o.gas)) return '';
+  return ' <span style="font-size:.72rem;color:#8a5a00">(clausola nella CTE ' + (m === 'luce' ? 'luce' : 'gas') + ')</span>';
+}
 /* penale: c'è chi la esprime "una volta" (fino a X €) e chi "al mese" (X € per
    ogni mese residuo). Il registro porta l'importo ma non sempre il criterio:
    lo si ricava dalle CTE verificate o dal testo della nota. */
@@ -5183,7 +5222,7 @@ function notaVincoloCard(o){
   if(penTesto){
     const tipo = ({ una_tantum: 'una tantum', mese: 'al mese', tabella: 'a tabella', formula: 'a formula', da_verificare: 'da verificare' })[(v && v.penale_tipo) || ''] || '';
     const breve = penTesto.length > 190 ? penTesto.slice(0, 190).replace(/\s+\S*$/, '') + '…' : penTesto;
-    righe.push('⚠️ <b>Penale / oneri di recesso</b>' + (tipo ? ' (' + tipo + ')' : '') + ' — se esci prima della scadenza: ' + esc(breve) +
+    righe.push('⚠️ <b>Penale / oneri di recesso</b>' + (tipo ? ' (' + tipo + ')' : '') + (o.__penaleMat && o.luce && o.gas ? ' <span style="color:#8a5a00">— clausola della CTE ' + (o.__penaleMat === 'luce' ? 'luce' : 'gas') + '</span>' : '') + ' — se esci prima della scadenza: ' + esc(breve) +
       (penTesto.length > 190 ? '<details style="margin-top:4px"><summary style="cursor:pointer;font-size:.78rem">leggi il testo della CTE</summary><div style="margin-top:4px;color:var(--muted)">' + esc(penTesto) + '</div></details>' : ''));
   }
   const sconti = ver.filter(x => x.sconti);
@@ -5283,6 +5322,7 @@ function vOfferte(){
         pctG: bg.o.pctG, pctDomG: bg.o.pctDomG, quotaFissaGas: bg.o.quotaFissaGas, quota_fisse_gas: bg.o.quota_fisse_gas,
         fasciaGas: bg.o.fasciaGas,
         __luceCte: bl.o.nomeCte || '', __gasCte: bg.o.nomeCte || '',
+        __luceFile: bl.o.cteFile || bl.o.nomeCte || '', __gasFile: bg.o.cteFile || bg.o.nomeCte || '',
         vincolo: null, validaFino: [bl.o.validaFino, bg.o.validaFino].filter(Boolean).map(dF).join(' · ') || null
       };
       cardMix.__tot_max_imp = risparmioOfferta(cardMix).tot_max_imp;
@@ -5393,7 +5433,7 @@ ${list.map((o,ix)=>{
         ${o.validaFino ? `<div><b>al ${dF(o.validaFino)}</b><br>Valide fino</div>` : ''}
         ${o.vincolo && o.vincolo.mesi ? `<div><b>${o.vincolo.mesi} mesi</b><br>Vincolo contrattuale${o.vincolo.garanzia_mesi ? ' · prezzo garantito' : ''}${o.vincolo.penale ? ' · penale se esci' : ''}</div>` : ''}
         ${o.vincolo && !o.vincolo.mesi && o.vincolo.garanzia_mesi ? `<div><b>${o.vincolo.garanzia_mesi} mesi</b><br>Prezzo garantito</div>` : ''}
-        ${o.vincolo && o.vincolo.penale ? `<div><b>${penaleFormulaO(o) ? 'a formula' : (penaleTabellaO(o).length ? 'da ' + eurP(penaleTabellaO(o)[0].eur) : (o.vincolo.penale_eur ? (penaleAlMese(o) ? eurP(o.vincolo.penale_eur) + '/mese' : 'fino a ' + eurP(o.vincolo.penale_eur)) : 'da tabellone'))}</b><br>Penale recesso anticipato${penaleFormulaO(o) ? ' <span style="font-size:.72rem;color:var(--muted)">(dipende dal mercato)</span>' : (penaleTabellaO(o).length ? ' <span style="font-size:.72rem;color:var(--muted)">(per potenza)</span>' : (penaleTotale(o) ? ' <span style="font-size:.72rem;color:var(--muted)">(al massimo ' + eurP(penaleTotale(o)) + ')</span>' : ''))}</div>` : ''}
+        ${o.vincolo && o.vincolo.penale ? `<div><b>${penaleFormulaO(o) ? 'a formula' : (penaleTabellaO(o).length ? 'da ' + eurP(penaleTabellaO(o)[0].eur) : (o.vincolo.penale_eur ? (penaleAlMese(o) ? eurP(o.vincolo.penale_eur) + '/mese' : 'fino a ' + eurP(o.vincolo.penale_eur)) : 'da tabellone'))}</b><br>Penale recesso anticipato${etichettaPenaleMat(o)}${penaleFormulaO(o) ? ' <span style="font-size:.72rem;color:var(--muted)">(dipende dal mercato)</span>' : (penaleTabellaO(o).length ? ' <span style="font-size:.72rem;color:var(--muted)">(per potenza)</span>' : (penaleTotale(o) ? ' <span style="font-size:.72rem;color:var(--muted)">(al massimo ' + eurP(penaleTotale(o)) + ')</span>' : ''))}</div>` : ''}
       </div>`}
       <details class="v6-more" style="margin-top:10px">
         <summary style="cursor:pointer;font-size:.85rem;font-weight:700;color:#0c5a9e">Altre condizioni (sconti, soglie, penali, fascia)</summary>
@@ -5755,6 +5795,85 @@ function apriSchedaOfferta(i){
   state.chatOfferta = creaChatOfferta(state.schedaOfferta);
   go('offerta');
 }
+/* nota 173/178: la CTE completa si legge DENTRO la pagina (il cliente non deve uscire):
+   il PDF arriva dall'archivio Google (cteScarica) e finisce in un iframe via blob.
+   "Apri il PDF" compare solo su iOS/iPadOS (dove l'iframe non mostra i PDF); altrove
+   resta il solo download, che non fa cambiare pagina. */
+/* nota 178: "Apri in una scheda" faceva USCITE il cliente dalla pagina (soprattutto
+   su telefono). Serve solo dove l'iframe non mostra i PDF (iOS/iPadOS): altrove si
+   tengono solo il documento dentro la pagina e il download, che non cambia pagina. */
+const __pdfInlineNo = (() => {
+  try{
+    const ua = navigator.userAgent || '';
+    return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }catch(e){ return false; }
+})();
+let __cteBlobUrl = '';
+async function mostraCte(nome, box){
+  const el = document.getElementById(box || 'cteBoxL');
+  if(!el) return;
+  if(!nome){ el.innerHTML = '<div class="hint">Per questa offerta la CTE non è allegata.</div>'; return; }
+  el.innerHTML = '<div class="hint">Carico la CTE… (qualche secondo: il documento arriva dall\'archivio)</div>';
+  try{
+    const u8 = await cteScarica(nome);
+    __cteFullNome = String(nome || '');
+    if(__cteBlobUrl){ try{ URL.revokeObjectURL(__cteBlobUrl); }catch(e){} }
+    __cteBlobUrl = URL.createObjectURL(new Blob([u8], { type: 'application/pdf' }));
+    el.innerHTML = '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0;align-items:center">'
+      + '<button class="btn btn-ghost" style="width:auto;padding:7px 12px;font-size:.8rem" onclick="apriCteFull()">⛶ Tutto schermo</button>'
+      + '<a class="btn btn-ghost" style="width:auto;padding:7px 12px;font-size:.8rem;text-decoration:none" href="' + __cteBlobUrl + '" download="' + ordEsc(nome) + '">⬇ Scarica il PDF</a>'
+      + (__pdfInlineNo ? '<a class="btn btn-ghost" style="width:auto;padding:7px 12px;font-size:.8rem;text-decoration:none" href="' + __cteBlobUrl + '" target="_blank" rel="noopener">↗ Apri il PDF</a>' : '')
+      + '</div>'
+      + '<iframe src="' + __cteBlobUrl + '#view=FitH" title="CTE ' + ordEsc(nome) + '" loading="lazy" '
+      + 'style="width:100%;height:72vh;min-height:460px;border:1px solid var(--border);border-radius:10px;background:#fff"></iframe>'
+      + '<div class="hint" style="margin-top:6px">Documento ufficiale del gestore.' + (__pdfInlineNo ? ' Se il riquadro resta vuoto, usa «Apri il PDF».' : '') + '</div>';
+  } catch(e){
+    el.innerHTML = '<div class="alert info">Non riesco a caricare la CTE da qui (' + ordEsc(String(e && e.message || e).slice(0, 70)) + '). Puoi chiederla al consulente dalla chat qui sotto.</div>';
+  }
+}
+function mostraCteDa(btn){
+  if(!btn) return;
+  mostraCte(btn.dataset.cte || '', btn.dataset.box || 'cteBoxL');
+}
+/* nota 179: il PDF si apre SOPRA la pagina (stile Drive). La pagina sotto resta
+   quella che era: si chiude con la X, con un clic fuori dal foglio o con Esc. */
+let __cteFullNome = '';
+function apriCteFull(nome){
+  if(!__cteBlobUrl) return;
+  if(nome) __cteFullNome = nome;
+  let ov = document.getElementById('cteOverlay');
+  if(!ov){
+    ov = document.createElement('div');
+    ov.id = 'cteOverlay';
+    document.body.appendChild(ov);
+  }
+  const titolo = String(__cteFullNome || 'CTE').replace(/\.pdf$/i, '');
+  ov.innerHTML = '<div class="cte-ov" onclick="if(event.target===this) chiudiCteFull()">'
+    + '<div class="cte-ov-sheet" role="dialog" aria-modal="true" aria-label="CTE">'
+    +   '<div class="cte-ov-bar">'
+    +     '<b>' + ordEsc(titolo) + '</b>'
+    +     (__pdfInlineNo ? '<a class="apri" href="' + __cteBlobUrl + '" target="_blank" rel="noopener">↗ Apri il PDF</a>' : '')
+    +     '<button class="x" onclick="chiudiCteFull()" aria-label="Chiudi" title="Chiudi (Esc)">✕</button>'
+    +   '</div>'
+    +   '<iframe src="' + __cteBlobUrl + '#view=FitH" title="CTE ' + ordEsc(titolo) + '"></iframe>'
+    + '</div></div>';
+  ov.style.display = 'block';
+  try{ document.body.style.overflow = 'hidden'; }catch(e){}
+  document.addEventListener('keydown', cteFullEsc);
+  const x = ov.querySelector('.cte-ov-bar .x');
+  if(x && x.focus) try{ x.focus(); }catch(e){}
+}
+function cteFullEsc(e){
+  if(!e) return;
+  if(e.key === 'Escape' || e.key === 'Esc' || e.keyCode === 27) chiudiCteFull();
+}
+function chiudiCteFull(){
+  const ov = document.getElementById('cteOverlay');
+  if(ov){ ov.innerHTML = ''; ov.style.display = 'none'; }
+  try{ document.body.style.overflow = ''; }catch(e){}
+  document.removeEventListener('keydown', cteFullEsc);
+}
+
 function vOffertaDettaglio(){
   showDock(false);   /* nota 61: scheda = pagina di decisione, senza dock e con UNA sola CTA */
   const o = state.schedaOfferta;
@@ -5767,7 +5886,7 @@ function vOffertaDettaglio(){
   /* escape senza regex (con /'/g il parser dei test perde il conto delle parentesi) */
   const escA = s => String(s).split("'").join("\\'");
   const gA = escA(gV), cA = escA(cV);
-  const nomeL = String(o.__luceCte || ''), nomeG = String(o.__gasCte || '');
+  const nomeL = String(o.__luceFile || o.__luceCte || ''), nomeG = String(o.__gasFile || o.__gasCte || '');
   const calc = [];
   if(r.detL) calc.push('💡 <b>Luce</b>: ' + mil(r.detL.consumo) + ' kWh × (' + eur2(r.detL.base) + ' attuale al netto del dispacciamento − ' + eur2(r.detL.netto) + ' offerta' + (r.detL.misto ? ', prezzo effettivo fisso+variabile già combinato sul tuo consumo' : '') + ') = <b>€' + mil(Math.round(r.detL.consumo * (r.detL.base - r.detL.netto) * r.detL.iva)) + '</b>' + (r.detL.quota ? ' + canone luce più economico: €' + mil(Math.round(r.detL.quota * r.detL.iva)) + '/anno' : ''));
   if(r.detG) calc.push('🔥 <b>Gas</b>: ' + mil(r.detG.consumo) + ' Smc × (' + eur2(r.detG.base) + ' attuale − ' + eur2(r.detG.netto) + ' offerta effettiva' + (r.detG.misto ? ', fisso entro soglia + variabile oltre, già combinati sul tuo consumo' : '') + ') = <b>€' + mil(Math.round(r.detG.consumo * (r.detG.base - r.detG.netto) * r.detG.iva)) + '</b>' + (r.detG.quota ? ' + canone gas più economico: €' + mil(Math.round(r.detG.quota * r.detG.iva)) + '/anno' : ''));
@@ -5800,6 +5919,16 @@ function vOffertaDettaglio(){
      che estraggono le funzioni a bilanciamento non si perdono nel ${...} annidato */
   const chipsHtml = ['Quanto scende la bolletta?', 'Quanto è la penale se esco prima?', 'Cosa devo firmare?', 'Quanto risparmio davvero?', 'Cambia il contatore?']
     .map(q => "<button class=\"btn btn-ghost\" style=\"padding:6px 10px;font-size:.8rem\" onclick=\"chatOffertaChiedi('" + q + "')\">" + q + "</button>").join('');
+  /* nota 173: lettura della CTE dentro la pagina (blocco sotto i 3 passi) */
+  const cteBtns = [];
+  if(nomeL) cteBtns.push('<button class="btn btn-ghost" style="width:auto;padding:8px 14px;font-size:.85rem" data-cte="' + ordEsc(nomeL) + '" data-box="cteBoxL" onclick="mostraCteDa(this)">📄 Leggi la CTE ' + (nomeG && nomeG !== nomeL ? 'luce' : 'completa') + '</button>');
+  if(nomeG && nomeG !== nomeL) cteBtns.push('<button class="btn btn-ghost" style="width:auto;padding:8px 14px;font-size:.85rem" data-cte="' + ordEsc(nomeG) + '" data-box="cteBoxG" onclick="mostraCteDa(this)">📄 Leggi la CTE gas</button>');
+  const cteBlock = cteBtns.length
+    ? '<h2 style="font-size:1.05rem;margin:18px 0 6px">📄 La CTE completa, qui</h2>'
+      + '<div class="hint" style="margin-bottom:8px">Il documento ufficiale del gestore (condizioni tecnico-economiche): lo leggi senza uscire da questa pagina.</div>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap">' + cteBtns.join('') + '</div>'
+      + '<div id="cteBoxL"></div><div id="cteBoxG"></div>'
+    : '';
   return `
   <div class="anim card">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
@@ -5832,9 +5961,11 @@ function vOffertaDettaglio(){
       <div class="done-step"><span class="num">2</span><span class="txt">La richiesta arriva all'ufficio, che prepara il contratto con il gestore: te lo manda da firmare o confermare via email</span></div>
       <div class="done-step"><span class="num">3</span><span class="txt">Il gestore attiva la fornitura e ti conferma la data di decorrenza sui documenti</span></div>
     </div>
+    ${cteBlock}
 
-    <h2 style="font-size:1.05rem;margin:18px 0 6px">💬 Hai un dubbio su questa offerta? Chiedilo qui</h2>
-    <div class="hint" style="margin-bottom:8px">Rispondo su questa offerta (prezzi, vincoli, penale, cosa firmi, tempi, risparmio). Se non so qualcosa te lo dico e ti passo al consulente.</div>
+    <details style="margin-top:18px"${(state.chatOfferta.messaggi || []).some(m => m && m.role === 'user') ? ' open' : ''}>
+    <summary style="cursor:pointer;font-weight:700;font-size:1.05rem">💬 Hai un dubbio su questa offerta? Chiedilo qui</summary>
+    <div class="hint" style="margin:6px 0 8px">Rispondo su questa offerta (prezzi, vincoli, penale, cosa firmi, tempi, risparmio). Se non so qualcosa te lo dico e ti passo al consulente.</div>
     <div id="chatOffMsgs" class="ai-msgs" style="max-height:330px;overflow:auto;border:1px solid var(--border);border-radius:12px">
       ${(state.chatOfferta.messaggi || []).map(m => `<div class="ai-msg ${m.role === 'user' ? 'io' : 'claude'}">${ordEsc(m.content)}</div>`).join('')}
     </div>
@@ -5845,6 +5976,7 @@ function vOffertaDettaglio(){
       <input id="chatOffQ" placeholder="Scrivi il tuo dubbio..." autocomplete="off" style="flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();chatOffertaChiedi();}">
       <button class="btn btn-primary" style="white-space:nowrap" onclick="chatOffertaChiedi()">Invia</button>
     </div>
+    </details>
     <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700;font-size:.9rem">Domande frequenti (FAQ)</summary>
       ${faq.map(f => `<details style="border-bottom:1px solid var(--border);padding:8px 0"><summary style="cursor:pointer;font-weight:600;font-size:.88rem">${f[0]}</summary><div style="font-size:.88rem;color:var(--muted);margin-top:6px;line-height:1.55">${f[1]}</div></details>`).join('')}
     </details>
@@ -5878,20 +6010,23 @@ function vOffertaDettaglio(){
 function penaleTestoBreve(o){
   const v = (o && o.vincolo) || {};
   if(!v.penale) return 'Nella CTE non risulta un onere di recesso anticipato.';
+  /* nota 176: la clausola della penale sta in UNA sola delle due CTE (Sorgenia:
+     luce); l'altra non la riporta. Va detto, senza inventare che l'altra sia esente. */
+  const soloMat = (o.__penaleMat && o.luce && o.gas) ? (' La clausola della penale è scritta nella CTE ' + (o.__penaleMat === 'luce' ? 'LUCE' : 'GAS') + '; la CTE ' + (o.__penaleMat === 'luce' ? 'GAS' : 'LUCE') + ' non la riporta.') : '';
   const f = penaleFormulaO(o);
   if(f) return 'Onere a formula: ' + f + '. L\'importo esatto lo calcola il gestore al recesso.';
   const tab = penaleTabellaO(o);
   if(tab.length){
     const pot = (typeof potenzaCliente === 'function') ? potenzaCliente() : 0;
     const b = pot ? tab.find(x => (x.max == null ? pot >= x.min : (pot >= x.min && pot <= x.max))) : null;
-    return 'Importo massimo in base alla potenza impegnata: ' + tab.map(x => (x.max == null ? 'oltre ' + x.min : x.min + '-' + x.max) + ' kW = ' + eurP(x.eur)).join(' · ') + (b ? '. Per la tua potenza (' + String(pot).replace('.', ',') + ' kW): ' + eurP(b.eur) : '') + '.';
+    return 'Importo massimo in base alla potenza impegnata: ' + tab.map(x => (x.max == null ? 'oltre ' + x.min : x.min + '-' + x.max) + ' kW = ' + eurP(x.eur)).join(' · ') + (b ? '. Per la tua potenza (' + String(pot).replace('.', ',') + ' kW): ' + eurP(b.eur) : '') + '.' + soloMat;
   }
   const eur = Number(v.penale_eur) || 0;
   if(eur && penaleAlMese(o)){
     const mesi = Number(v.garanzia_mesi || v.mesi || 0);
-    return eurP(eur) + ' per ogni mese intero che resta dal vincolo' + (mesi ? ' (' + mesi + ' mesi: al massimo ' + eurP(eur * mesi) + ')' : '') + '.';
+    return eurP(eur) + ' per ogni mese intero che resta dal vincolo' + (mesi ? ' (' + mesi + ' mesi: al massimo ' + eurP(eur * mesi) + ')' : '') + '.' + soloMat;
   }
-  return eur ? ('fino a ' + eurP(eur) + (v.penale_note ? ' — ' + v.penale_note : '') + '.') : 'Onere di recesso previsto dalla CTE: l\'importo lo conferma il consulente.';
+  return eur ? ('fino a ' + eurP(eur) + (v.penale_note ? ' — ' + v.penale_note : '') + '.' + soloMat) : ('Onere di recesso previsto dalla CTE: l\'importo lo conferma il consulente.' + soloMat);
 }
 /* nota 60: il totale della bolletta (rete, oneri, accise, IVA) non si ricava
    dal solo prezzo energia — qui si dichiara il CALO sulla parte energia, che
@@ -5942,7 +6077,17 @@ function creaChatOfferta(o){
   if(o.mistoLuce) righe.push('- Offerta mista luce: fisso ' + eurP(o.mistoLuce.fisso_kwh) + '/kWh entro la soglia mensile, poi ' + mistoOltreStr(o.mistoLuce, 'luce'));
   if(o.mistoGas) righe.push('- Offerta mista gas: fisso ' + eurP(o.mistoGas.fisso_smc) + '/Smc entro la soglia mensile, poi ' + mistoOltreStr(o.mistoGas, 'gas'));
   if(penaleFormulaO(o)) righe.push('- Penale: a formula = ' + penaleFormulaO(o) + '. Non esiste un importo fisso: dipende dal mercato al momento del recesso.');
-  if(v.mesi || v.garanzia_mesi) righe.push('- Vincolo/garanzia: ' + ((v.mesi || v.garanzia_mesi) + ' mesi') + (v.penale ? ('; penale: ' + (penaleAlMese(o) ? eurP(v.penale_eur) + ' per ogni mese intero che resta' + (penaleTotale(o) ? ' (al massimo ' + eurP(penaleTotale(o)) + ')' : '') : 'fino a ' + eurP(v.penale_eur))) : '; nessuna penale di uscita'));
+  if(v.mesi || v.garanzia_mesi){
+    /* nota 176: per una penale a tabella il "fino a €0" era fuorviante */
+    const tab0 = (typeof penaleTabellaO === 'function') ? penaleTabellaO(o) : [];
+    const comeVa = !v.penale ? '; nessuna penale di uscita'
+      : (typeof penaleFormulaO === 'function' && penaleFormulaO(o)) ? '; penale a formula (dipende dal mercato)'
+      : tab0.length ? '; penale per potenza: ' + tab0.map(x => (x.max == null ? 'oltre ' + x.min : x.min + '-' + x.max) + ' kW = ' + eurP(x.eur)).join(' · ')
+      : penaleAlMese(o) ? '; penale ' + eurP(v.penale_eur) + ' per ogni mese intero che resta' + (penaleTotale(o) ? ' (al massimo ' + eurP(penaleTotale(o)) + ')' : '')
+      : '; penale fino a ' + eurP(v.penale_eur);
+    righe.push('- Vincolo/garanzia: ' + ((v.mesi || v.garanzia_mesi) + ' mesi') + comeVa);
+  }
+  if(o.__penaleMat && o.luce && o.gas) righe.push('- La clausola della penale è scritta nella CTE ' + (o.__penaleMat === 'luce' ? 'LUCE' : 'GAS') + '; la CTE ' + (o.__penaleMat === 'luce' ? 'GAS' : 'LUCE') + ' non la riporta. Dillo se parli di penale, senza attribuirla a tutte e due.');
   if(o.validaFino) righe.push('- Offerta valida fino al ' + dF(o.validaFino));
   if(o.fasciaLuce || o.fasciaGas) righe.push('- Fasce: ' + String(fasciaTag(o) || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
   righe.push('DATI DELLA BOLLETTA DEL CLIENTE:');
@@ -10157,7 +10302,39 @@ const DDM_CTE_EST_B64 = {"EST ENERGY RES - CTE_EST_PIU_CONTROLLO_FLAT_CASA_LUCE_
    (mode=leggi_cte) 2) pacchetto incorporato (solo Est Energy). Il watcher NON
    è più interrogato dal portale: fa solo da ponte (push censitura → Google)
    e poi viene spento insieme al PC dell'ufficio (nota 30). */
+/* nota 174: elenco nomi dell'archivio Google (una volta per sessione) */
+let __cteNomi = null;
+async function cteNomiArchivio(){
+  if(__cteNomi) return __cteNomi;
+  __cteNomi = [];
+  try{
+    const r = await fetch(GOOGLE_SCRIPT_URL + '?mode=elenco_cte', { cache: 'store' });
+    const j = await r.json();
+    if(j && Array.isArray(j.nomi)) __cteNomi = j.nomi.map(String);
+  }catch(e){ console.log('elenco CTE non disponibile: ' + String(e.message || e).slice(0, 60)); }
+  return __cteNomi;
+}
+/* "SORGENIA RES - NEXTENERGY_GAS_24_N1" (base) → file completo più recente */
+async function cteRisolvi(nome){
+  const n = String(nome || '').trim();
+  if(!n || /\.pdf$/i.test(n)) return n;
+  const nomi = await cteNomiArchivio();
+  const base = n.toLowerCase().replace(/\.pdf$/i, '').replace(/-cte-\d{4}-\d{2}-\d{2}$/i, '');
+  const baseDi = x => String(x).toLowerCase().replace(/\.pdf$/i, '').replace(/-cte-\d{4}-\d{2}-\d{2}$/i, '');
+  let hit = nomi.filter(x => baseDi(x) === base);
+  if(!hit.length) hit = nomi.filter(x => baseDi(x).indexOf(base + ' ') === 0);
+  if(!hit.length) return n;
+  const data = x => (String(x).match(/-CTE-(\d{4}-\d{2}-\d{2})\.pdf$/i) || [])[1] || '';
+  hit.sort((a, b) => data(b).localeCompare(data(a)));
+  return hit[0];
+}
+
 async function cteScarica(nomeCte){
+  /* nota 174: le card "coppia" portano il nome SENZA .pdf e senza -CTE-data
+     (pulisciCte, usata per l'abbinamento): prima il download falliva con
+     "CTE non recuperabile: SORGENIA RES - NEXTENERGY_GAS_24_N1".
+     Se il nome non è un file si risolve sull'elenco dell'archivio Google. */
+  nomeCte = await cteRisolvi(nomeCte);
   if(typeof GOOGLE_SCRIPT_URL !== 'undefined' && GOOGLE_SCRIPT_URL){
     try{
       const r = await fetch(GOOGLE_SCRIPT_URL + '?mode=leggi_cte&nome=' + encodeURIComponent(nomeCte), { cache: 'no-store' });
