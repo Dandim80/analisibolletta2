@@ -5505,7 +5505,6 @@ function vOfferte(){
   <div class="anim">
     <h1 class="title v6-titolo-compatto" style="margin-top:22px;font-size:clamp(.8rem,3.6vw,1.5rem);white-space:nowrap;max-width:100%">Le migliori offerte in ordine di risparmio!</h1>
     <p class="sub">${subOfferte}</p>
-    <div class="hint">Con luce e gas, ogni fornitore ha UNA card con la coppia completa della stessa offerta (CTE luce + CTE gas corrispondente), risparmio sommato. Se la coppia migliore richiede il RID obbligatorio, mostriamo anche la migliore alternativa senza RID. Le aziende vedono anche il mix tra gestori.</div>
     ${pool.nota ? `<div class="alert info">${pool.nota}</div>` : ''}
     ${state.offertaScelta ? `<div class="alert info">✅ Offerta selezionata: <b>${ordEsc(state.offertaScelta)}</b>${state.offertaSceltaCte ? ' — <span style="font-size:.8rem">' + ordEsc(state.offertaSceltaCte) + '</span>' : ''}. La card completa è nella lista qui sotto, evidenziata con il badge <b>✅ La tua scelta</b>: i suoi bottoni <b>riprendono la richiesta da dove l'hai lasciata</b>, senza perdere i dati già compilati.</div>` : ''}
 
