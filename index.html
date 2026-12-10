@@ -4797,10 +4797,23 @@ function avvisoSenzaPrezzo(arr, unita, etichetta, prezzoMedio, mercato, mediaRea
    prezzo. Se non lo scrive, prosegue con la stima di mercato.
    Prende il posto del vecchio avviso rosso e della vista vDatiMancanti (05/11).
    La spiegazione della riga usa la classe "note": la classe "hint" su telefono e' nascosta. */
+/* nota 191: nel campo va il prezzo della SOLA materia energia (quello confrontabile
+   con le offerte), non il "prezzo unitario medio" che comprende rete e oneri.
+   L'esempio usa il prezzo variabile che stiamo già usando per la stima
+   (PUN+0,03 · PSV+0,15) e quindi si aggiorna da solo mese per mese, perché
+   PREZZI_MERCATO viene reiniettato dal watcher a ogni giro. */
+function prezzoEsempioMercato(m){
+  const pm = (typeof PREZZI_MERCATO !== 'undefined' && PREZZI_MERCATO) || {};
+  const k = Number(pm.pun_eur_kwh) > 0 ? Number(pm.pun_eur_kwh) + 0.03 : 0.2308;
+  const s = Number(pm.psv_eur_smc) > 0 ? Number(pm.psv_eur_smc) + 0.15 : 0.9458;
+  const v = m === 'luce' ? k : s;
+  return String(Math.round(v * 1e4) / 1e4).replace('.', ',');
+}
 function hintRigaPrezzo(m){
+  const ex = prezzoEsempioMercato(m);
   return m === 'luce'
-    ? "Riga «di cui spesa per la vendita di energia elettrica» con il prezzo €/kWh — di solito nella prima pagina o nello «Scontrino dell'energia». Prendi il prezzo con più decimali (es. 0,138013), non il totale in euro."
-    : "Riga «prezzo unitario medio» o «di cui vendita» con il prezzo €/Smc — di solito nello «Scontrino del gas». Prendi il prezzo con più decimali (es. 0,8412), non il totale in euro.";
+    ? "Voce della SOLA energia: «Corrispettivo per il consumo» o «Prezzo energia» (€/kWh), nello «Scontrino dell'energia». Es. " + ex + ". NON il «prezzo unitario medio» (comprende rete e oneri) e nemmeno il totale in euro."
+    : "Voce della SOLA materia gas: «Corrispettivo per il consumo» o «Prezzo materia prima» (€/Smc), nello «Scontrino del gas». Es. " + ex + ". NON il «prezzo unitario medio» (comprende rete e oneri) e nemmeno il totale in euro.";
 }
 function boxPrezzoNonLetto(l, g){
   /* nota 146x: il riquadro si apre solo se il prezzo manca DAVVERO (non letto o 0).
@@ -4852,13 +4865,15 @@ function esempioRigaPrezzo(m){
   const luce = m === 'luce';
   const R = (k, v, hl) => '<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 7px;' + (hl ? 'background:#fff3c4;border-radius:5px;font-weight:800' : '') + '">'
     + '<span style="' + (hl ? '' : 'color:#5b6b7d') + '">' + k + '</span><span style="white-space:nowrap">' + v + '</span></div>';
+  const ex = prezzoEsempioMercato(m);
+  const un = luce ? '€/kWh' : '€/Smc';
   return '<div style="margin:5px 0 2px;border:1px dashed #b9c6d6;border-radius:8px;padding:6px 8px;background:#fff;font-size:.68rem;line-height:1.35">'
     + '<div style="font-weight:800;margin-bottom:3px;color:#0c5a9e">' + (luce ? 'Scontrino dell\'energia (esempio)' : 'Scontrino del gas (esempio)') + '</div>'
     + R('Totale da pagare', luce ? '78,90 €' : '64,20 €')
     + R(luce ? 'di cui spesa per la vendita di energia elettrica' : 'di cui spesa per la vendita di gas naturale', '')
-    + R(luce ? 'Prezzo unitario medio' : 'Prezzo unitario medio', luce ? '0,138013 €/kWh' : '0,8412 €/Smc', true)
-    + '<div style="margin-top:4px;color:#8a5a00">↑ questo è il numero da scrivere nel campo qui sopra (con la virgola: '
-    + (luce ? '0,138013' : '0,8412') + '). Non il totale in euro.</div>'
+    + R(luce ? 'Corrispettivo per il consumo (sola energia)' : 'Corrispettivo per il consumo (sola materia)', ex + ' ' + un, true)
+    + R('Prezzo unitario medio (rete + oneri inclusi)', luce ? '0,138013 €/kWh' : '0,8412 €/Smc')
+    + '<div style="margin-top:4px;color:#8a5a00">↑ scrivi il prezzo della <b>sola energia</b>: <b>' + ex + '</b> (con la virgola). Il «prezzo unitario medio» NON va usato: comprende rete e oneri.</div>'
     + '</div>';
 }
 function ricalcolaPrezzoManuale(){
@@ -5627,11 +5642,11 @@ function vConsumiAzienda(){
       <input id="cPot" type="number" min="0" step="0.1" inputmode="decimal" placeholder="es. 30" value="${c.potenza || ''}" oninput="state.consumiAzienda.potenza=this.value"></div>
     <div class="field-row">
       <div class="field"><label class="fl" for="cPL">Prezzo luce in bolletta (€/kWh) — facoltativo</label>
-        <input id="cPL" inputmode="decimal" placeholder="es. 0,138" value="${c.prezzoLuce || ''}" oninput="state.consumiAzienda.prezzoLuce=this.value">
-        <div class="hint">Riga «di cui spesa per la vendita»: se lo scrivi la stima del risparmio è precisa.</div></div>
+        <input id="cPL" inputmode="decimal" placeholder="es. 0,2608" value="${c.prezzoLuce || ''}" oninput="state.consumiAzienda.prezzoLuce=this.value">
+        <div class="hint">Voce della sola energia: «Corrispettivo per il consumo» (€/kWh). Non il «prezzo unitario medio» che include rete e oneri.</div></div>
       <div class="field"><label class="fl" for="cPG">Prezzo gas in bolletta (€/Smc) — facoltativo</label>
-        <input id="cPG" inputmode="decimal" placeholder="es. 0,84" value="${c.prezzoGas || ''}" oninput="state.consumiAzienda.prezzoGas=this.value">
-        <div class="hint">Riga «prezzo unitario medio» o «di cui vendita».</div></div>
+        <input id="cPG" inputmode="decimal" placeholder="es. 1,0958" value="${c.prezzoGas || ''}" oninput="state.consumiAzienda.prezzoGas=this.value">
+        <div class="hint">Voce della sola materia gas: «Corrispettivo per il consumo» (€/Smc). Non il «prezzo unitario medio» che include rete e oneri.</div></div>
     </div>
     <div class="hint">Li trovi fatture passate o sul gestore. La potenza è la "potenza impegnata" nella tua bolletta: molte offerte azienda valgono solo per certe fasce (es. 25–50 kW). Se non li hai: prenota la call, li recuperiamo insieme.</div>
 
@@ -5719,8 +5734,8 @@ function vDatiMancanti(){
   const nomeMateria = m => m === 'luce' ? '⚡ Luce' : '🔥 Gas';
   const hintDi = (m, c) => c === 'prezzo'
     ? (m === 'luce'
-      ? `Riga «di cui spesa per la vendita di energia elettrica» con il prezzo €/kWh — di solito nella prima pagina o nello «Scontrino dell'energia». Prendi il prezzo con più decimali (es. 0,138013), non il totale in euro.`
-      : `Riga «prezzo unitario medio» o «di cui vendita» con il prezzo €/Smc — di solito nello «Scontrino del gas». Prendi il prezzo con più decimali (es. 0,8412), non il totale in euro.`)
+      ? `Voce della SOLA energia: «Corrispettivo per il consumo» o «Prezzo energia» (€/kWh), nello «Scontrino dell'energia». Es. ${prezzoEsempioMercato('luce')}. NON il «prezzo unitario medio» (comprende rete e oneri) e nemmeno il totale in euro.`
+      : `Voce della SOLA materia gas: «Corrispettivo per il consumo» o «Prezzo materia prima» (€/Smc), nello «Scontrino del gas». Es. ${prezzoEsempioMercato('gas')}. NON il «prezzo unitario medio» (comprende rete e oneri) e nemmeno il totale in euro.`)
     : (m === 'luce'
       ? `Riga «consumo annuo» (o la somma delle fasce F1+F2+F3 di tutti i periodi dell'anno). Se c'è scritto «consumo annuo previsto» va bene quello.`
       : `Riga «consumo annuo» in Smc (o «indice di riferimento»/somma dei consumi fatturati dell'anno).`);
