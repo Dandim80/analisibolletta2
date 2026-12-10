@@ -316,6 +316,10 @@ table.summary.oneLine td{white-space:nowrap}
 
 .btn-back-top{position:absolute;top:2px;right:0;background:var(--card);border:1.5px solid var(--muted);border-radius:999px;padding:6px 14px;font-size:.8rem;font-weight:700;color:var(--ink, #12203a);cursor:pointer;white-space:nowrap;opacity:.92}
 .btn-back-top:hover{background:var(--bg, #eef2f7)}
+/* nota 108: la testata dell'analisi è un flex: il pulsante «Torna indietro» prende il
+   suo spazio e NON copre più il sottotitolo (prima era assoluto e lo copriva). */
+.v6-analisi-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-right:0 !important}
+.v6-analisi-head .btn-back-top{position:static;margin:0;flex:0 0 auto}
 </style>
 <style>
 /* offerte su UNA colonna (v4.3): card sempre allineate, niente più sfalsamento
