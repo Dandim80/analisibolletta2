@@ -4197,6 +4197,11 @@ function mappaRegistro(reg){
           const ha = v => !!(v && (v.mesi || v.fino || v.penale));
           return ha(vl) ? vl : (ha(vg) ? vg : (vl || vg || null));
         })(),
+        /* nota 187: la card combinata porta anche i vincoli delle DUE materie:
+           un cliente solo-gas deve leggere il vincolo della CTE gas, non quello
+           della luce (Sorgenia: la tabella per potenza è della luce) */
+        vincolo_luce: (mainL || {}).vincolo || null,
+        vincolo_gas: (mainG || {}).vincolo || null,
         solo_rid: !!(mainL.solo_rid || mainG.solo_rid),
         /* nota 49: la card combinata non ha un nome CTE unico, ma i prezzi
            vengono da DUE CTE: si citano entrambe sulla card (regola: ogni
@@ -4409,6 +4414,8 @@ function offerteTrasparenti(){
         cluster: t.cluster || '',
         solo_rid: !!t.solo_rid,
         vincolo: t.vincolo || null,
+        vincolo_luce: t.vincolo_luce || null,
+        vincolo_gas: t.vincolo_gas || null,
         __penaleMat: t.__penale_mat || '',
         validaFino: t.valida_fino || ''
       };
@@ -5059,9 +5066,23 @@ function offertePerGestore(){
        dichiara (es. luce con penale 4 €/mese e gas senza): prima restava quello
        della CTE "principale", quindi la penale poteva sparire dalla card */
     if(usaL && usaG && luceBest && gasBest){
-      const vl = luceBest.vincolo, vg = gasBest.vincolo;
+      const vl = luceBest.vincolo_luce || luceBest.vincolo, vg = gasBest.vincolo_gas || gasBest.vincolo;
       const scelto = (vl && (vl.mesi || vl.penale)) ? vl : ((vg && (vg.mesi || vg.penale)) ? vg : (vl || vg || null));
       if(scelto) m.vincolo = scelto;
+    }
+    /* nota 187: con UNA SOLA materia la card deve prendere vincolo e validità da
+       QUELLA materia. Prima il "primary" (scelto per risparmio, anche luce) prestava
+       il vincolo: un cliente solo-gas vedeva "penale se esci — da 90 € (per potenza)",
+       cioè la tabella della CTE LUCE, su un'offerta gas che non ha penale. */
+    if(usaL && !usaG && luceBest){
+      m.vincolo = luceBest.vincolo_luce || luceBest.vincolo || null;
+      m.validaFino = luceBest.validaFino || m.validaFino;
+      m.__penaleMat = luceBest.__penaleMat || '';
+    } else if(usaG && !usaL && gasBest){
+      m.vincolo = gasBest.vincolo_gas || gasBest.vincolo || null;
+      m.validaFino = gasBest.validaFino || m.validaFino;
+      m.__penaleMat = gasBest.__penaleMat || '';
+      if(gasBest.nomeCte) m.nomeCte = gasBest.nomeCte;
     }
     m.__tot_max_imp = risparmioOfferta(m).tot_max_imp;
     out.push(m);
