@@ -443,6 +443,9 @@ table.summary.oneLine td{white-space:normal}
 .offer .head{gap:10px;align-items:center}
 .offer .head .name{font-size:1.5rem !important;letter-spacing:-.02em}
 .offer .badge{border-radius:999px;padding:5px 12px !important;font-weight:800}
+/* nota 216: il badge del vincolo deve stare su UNA riga anche su cellulare:
+   font che si rimpicciolisce con la larghezza (niente a-capo, niente puntini). */
+.offer .badge-vincolo{white-space:nowrap;max-width:100%;font-size:clamp(.5rem,2.45vw,.78rem);letter-spacing:-.01em}
 .offer .specs>div{background:#f7fafd;border:1px solid #e3ebf5}
 .offer .specs>div b{font-size:1.05rem}
 @media(max-width:700px){.offer{padding:13px 14px}.offer .head .name{font-size:1.3rem !important}}
@@ -1034,11 +1037,11 @@ function badgeVincolo(v){
   v = v || {};
   const mes = v.mesi || 0, gar = v.garanzia_mesi || 0, fino = v.fino || '';
   if(mes && fino){
-    return '<span class="badge" style="background:#fff4e0;color:#8a5a00" title="il prezzo resta invariato fino alla data indicata; uscendo prima può applicarsi una penale">⏳ vincolo fino al '
+    return '<span class="badge badge-vincolo" style="background:#fff4e0;color:#8a5a00" title="il prezzo resta invariato fino alla data indicata; uscendo prima può applicarsi una penale">⏳ vincolo fino al '
       + String(fino).split('-').reverse().join('/') + (gar ? ' · prezzo garantito' : '') + (v.penale ? ' · penale se esci' : '') + '</span>';
   }
   if(mes){
-    return '<span class="badge" style="background:#fff4e0;color:#8a5a00" title="cedendo prima della scadenza del vincolo può applicarsi un onere di recesso anticipato' + (v.penale_eur ? (penaleAlMese({ vincolo: v }) ? ' fino a ' + eurP(v.penale_eur) + ' per ogni mese residuo' : ' fino a ' + eurP(v.penale_eur)) : ' (il consulente ti dice l\'importo)') + '; a fronte del vincolo il gestore mantiene le condizioni economiche'
+    return '<span class="badge badge-vincolo" style="background:#fff4e0;color:#8a5a00" title="cedendo prima della scadenza del vincolo può applicarsi un onere di recesso anticipato' + (v.penale_eur ? (penaleAlMese({ vincolo: v }) ? ' fino a ' + eurP(v.penale_eur) + ' per ogni mese residuo' : ' fino a ' + eurP(v.penale_eur)) : ' (il consulente ti dice l\'importo)') + '; a fronte del vincolo il gestore mantiene le condizioni economiche'
       + (gar ? ' garantite per ' + gar + ' mesi' : '') + '">⏳ vincolo ' + mes + ' mesi'
       + (gar ? ' · prezzo garantito' : '') + (v.penale ? ' · penale se esci' : '') + '</span>';
   }
@@ -1046,7 +1049,7 @@ function badgeVincolo(v){
      garanzia_mesi valorizzato ma mesi=0: senza questo ramo non compariva
      nessun badge "prezzo fisso N mesi" (segnalazione 29/11). */
   if(!mes && gar){
-    return '<span class="badge" style="background:#fff4e0;color:#8a5a00" title="Prezzo fisso e commercializzazione invariabili per ' + gar + ' mesi dalla data di attivazione">⏳ prezzo fisso ' + gar + ' mesi'
+    return '<span class="badge badge-vincolo" style="background:#fff4e0;color:#8a5a00" title="prezzo fisso per ' + gar + ' mesi">⏳ prezzo fisso ' + gar + ' mesi'
       + (v.penale ? ' · penale se esci' : '') + '</span>';
   }
   /* la garanzia di prezzo NON è un vincolo per il cliente: info in dettaglio, nessun badge */
@@ -5450,10 +5453,10 @@ function offertePerGestore(){
 function noteCteTabella(){
   return [
     { re: /MAGIS\s*-\s*MIA\s+LUCE\s+FIX\s+36/i, penaleMese: true,
-      garanzia: 'prezzo fisso e commercializzazione invariabili per 36 mesi dalla data di attivazione.',
+      garanzia: 'prezzo fisso per 36 mesi.',
       sconti: 'dopo i primi 12 mesi il prezzo scende: −0,0165 €/kWh dal 13° al 24° mese e −0,0220 €/kWh dal 25° al 36° mese.' },
     { re: /MAGIS\s*-\s*MIA\s+GAS\s+FIX\s+36/i, penaleMese: false,
-      garanzia: 'prezzo fisso e commercializzazione invariabili per 36 mesi dalla data di attivazione.',
+      garanzia: 'prezzo fisso per 36 mesi.',
       sconti: 'dopo i primi 12 mesi il prezzo scende, −0,0300 €/Smc dal 13° al 24° mese e −0,0500 €/Smc dal 25° al 36° mese.' }
   ];
 }
@@ -5772,8 +5775,8 @@ ${list.map((o,ix)=>{
       const inCorso = sel && state.ordine && state.ordine.avviato
         && (cEff === '' ? normGest(state.ordine.gest) === normGest(gEff) : String(state.ordine.cte || '') === cEff);
       return `
-    ${best ? '<div style="margin:18px 0 8px;text-align:center"><span class="badge" style="background:var(--success);color:var(--primary-ink);font-size:1.02rem;padding:8px 18px;font-weight:800;box-shadow:0 6px 14px rgba(13,122,63,.18)">🏆 La migliore per la tua stima</span></div>' : ''}
-    ${ix === 1 ? '<h2 class="title" style="margin:26px 0 10px;font-size:clamp(.95rem,3.2vw,1.3rem);line-height:1.25">Ecco le altre offerte che abbiamo per farti risparmiare</h2>' : ''}
+    ${best ? '<div style="margin:18px 0 8px;text-align:center"><span class="badge" style="background:var(--success);color:var(--primary-ink);font-size:1.02rem;padding:8px 18px;font-weight:800;box-shadow:0 6px 14px rgba(13,122,63,.18)">🏆 La migliore in questo momento</span></div>' : ''}
+    ${ix === 1 ? '<h2 class="title" style="margin:26px 0 10px;font-size:clamp(.62rem,3.45vw,1.05rem);line-height:1.25;white-space:nowrap;text-wrap:nowrap;letter-spacing:-.02em">Ecco altre offerte che abbiamo per farti risparmiare</h2>' : ''}
     <div class="offer c-${(o.luce && o.gas) ? 'entrami' : (o.gas ? 'gas' : 'luce')}"${(best || sel) ? ' style="border:2px solid var(--primary);background:var(--primary-100)"' : ''}>
       <div class="head">
         <div class="name"${best ? ' style="font-size:1.2rem"' : ''}>${o.gestore}</div>
@@ -5782,7 +5785,7 @@ ${list.map((o,ix)=>{
         ${o.vincolo && (o.vincolo.mesi || o.vincolo.fino || o.vincolo.penale) ? badgeVincolo(o.vincolo) : ''}
         ${sel ? '<span class="badge" style="background:var(--primary);color:var(--primary-ink);font-size:.95rem;padding:6px 12px">✅ La tua scelta</span>' : ''}
         ${o.__mix ? '<span class="badge" style="background:var(--success);color:var(--primary-ink);font-size:.95rem;padding:6px 12px">🏆 Mix migliore per la tua azienda</span>' : ''}
-        ${o.validaFino ? '<div style="margin-top:4px;font-size:.74rem;font-weight:700;color:#a35a00">⏳ Valida fino al ' + dF(o.validaFino) + '</div>' : ''}
+        ${o.validaFino ? '<div style="width:100%;margin-top:6px;text-align:center;font-size:.76rem;font-weight:800;color:#a35a00">ATTENZIONE ⏳ Valida fino al ' + dF(o.validaFino) + '</div>' : ''}
       </div>
       ${o.__mix ? '<div class="hint" style="margin-top:8px">💡 Combinazione ottimizzata per i tuoi consumi: luce e gas di due gestori diversi, sommati per il risparmio massimo. Due forniture, due conferme separate.</div>' : ''}
       ${o.__mix && (r.detL || r.detG) ? `<div style="margin:10px 0 2px;background:var(--card);border:1px dashed #b9c2d0;border-radius:10px;padding:10px 14px;font-size:.85rem">
@@ -6294,7 +6297,8 @@ function vOffertaDettaglio(){
       <button class="btn-link" onclick="go('offerte-view')">← tutte le offerte</button>
     </div>
     ${fuoriF ? `<div style="margin-top:12px;background:#fff7e6;border:1.5px solid #d97706;border-radius:10px;padding:12px 14px">🔒 <b>Non per la tua fornitura</b> (${fuoriF === 'potenza' ? 'potenza' : 'consumo'} fuori fascia): i dati del tuo contatore non rientrano nei requisiti, quindi questa offerta non si può attivare. Restano valide le card compatibili.</div>` : ''}
-    <div class="sub" style="margin-top:10px">Tutto quello che serve per decidere, senza sorprese: prezzi, vincoli, calcolo e cosa succede dopo.</div>
+
+    <!-- nota 217: via la frase introduttiva sopra i prezzi della scheda -->
 
     <h2 style="font-size:1.05rem;margin:18px 0 6px">💶 Prezzo dell'offerta</h2>
     <div class="prezzario">${prezzi || '<div><b>Su richiesta</b><br>Chiedi la scheda via email</div>'}</div>
@@ -6304,7 +6308,7 @@ function vOffertaDettaglio(){
     ${(o.fasciaLuce || o.fasciaGas) ? fasciaTag(o) : ''}
     ${o.validaFino ? `<div style="margin-top:10px;background:#fff4e5;border:1.5px solid #f0b45c;border-radius:10px;padding:11px 14px;text-align:center;font-size:.9rem;font-weight:700;color:#7a4a00">⏳ Valida fino al <b style="font-size:1.05rem;color:#a35a00">${dF(o.validaFino)}</b><br><span style="font-weight:600;font-size:.82rem;color:#8a5a00">La compagnia può ritirarla prima (fine promozione o volumi esauriti).</span></div>` : ''}
 
-    ${garanziaCard(o) ? `<div style="margin-top:10px;background:#eef6ff;border:2px solid #0c5a9e;border-left:7px solid #0c5a9e;border-radius:10px;padding:9px 11px;text-align:center"><div style="font-size:clamp(.8rem,3.3vw,.95rem);font-weight:700;color:#0b3f6e;line-height:1.3">🔒 <b style="font-weight:800">Prezzo garantito:</b> ${garanziaCard(o)}</div></div>` : ''}
+    ${garanziaCard(o) ? `<div style="margin-top:10px;background:#eef6ff;border:2px solid #0c5a9e;border-left:7px solid #0c5a9e;border-radius:10px;padding:10px 12px;text-align:center"><div style="font-size:clamp(.7rem,3.05vw,.95rem);font-weight:700;color:#0b3f6e;line-height:1.35;overflow-wrap:anywhere">🔒 <b style="font-weight:800">Prezzo garantito:</b> ${garanziaCard(o)}</div></div>` : ''}
     ${calc.length ? `<div style="margin-top:10px;background:var(--card);border:1px dashed #b9c2d0;border-radius:10px;padding:10px 14px;font-size:.88rem">🧮 <b>Il calcolo in breve</b><br>${calc.join('<br>')}<br><span style="color:var(--muted);font-size:.78rem">Confronto con i prezzi attuali della TUA bolletta, non con le altre card.</span></div>` : ''}
 
     ${notaF}
