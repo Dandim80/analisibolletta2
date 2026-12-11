@@ -125,13 +125,14 @@ button{font-family:inherit}
 @keyframes up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 
 h1.title{font-family:var(--font-display);font-size:1.9rem;font-weight:800;letter-spacing:-.02em;margin-bottom:8px;color:var(--primary)}
+/* nota 211: «Hai la bolletta a portata di mano?» resta su UNA riga anche su telefono:
+   il corpo del titolo si adatta alla larghezza dello schermo (mai a capo). */
+h1.titolo-una-riga{white-space:nowrap;text-wrap:nowrap}
+@media(max-width:760px){ h1.titolo-una-riga{font-size:clamp(.72rem,4.9vw,1.9rem);line-height:1.25} }
 /* nota 146v21: titolo pagina upload: su telefono max 2 righe */
 .tit-upload{font-size:1.5rem;line-height:1.22}
 @media(max-width:700px){.tit-upload{font-size:1.05rem;line-height:1.2;letter-spacing:-.2px}}
-/* nota 146v24: riquadro "dove la trovo" compatto (meno spazio su cell) */
-.box-email{background:var(--primary-100,#eef4fb);border:1px solid #cfe0f5;border-radius:12px;padding:10px 12px;margin-top:8px}
-.box-email .bx-t{font-weight:800;color:#0c5a9e;margin-bottom:4px;text-align:center;white-space:nowrap;font-size:clamp(.78rem,3.5vw,.95rem)}
-.box-email .bx-b{font-size:.86rem;color:#41594f;line-height:1.4}
+/* nota 212: rimosso il riquadro «Dove la trovo?» (testo eliminato su richiesta). */
 .bx-alert{margin-top:8px}
 /* nota 146v26: riepilogo dati (pannelli LUCE/GAS) piu' compatto su cell */
 .bonus-tit{font-size:1.3rem;font-weight:800;color:#8a5a00;font-family:var(--font-display);line-height:1.22}
@@ -145,8 +146,6 @@ h1.title{font-family:var(--font-display);font-size:1.9rem;font-weight:800;letter
   .dueCol{gap:8px;margin:10px 0}
 }
 @media(max-width:700px){
-  .box-email{padding:8px 10px;margin-top:6px}
-  .box-email .bx-b{font-size:.8rem;line-height:1.32}
   .alert.bx-alert{font-size:.8rem;line-height:1.32;padding:8px 10px;margin-top:6px}
 }
 p.sub{color:var(--muted);margin-bottom:22px}
@@ -179,6 +178,11 @@ label.fl{display:block;font-weight:600;font-size:.9rem;margin-bottom:6px;align-s
 .choice .txt strong{display:block;font-size:1rem}
 .choice .txt span{font-size:.85rem;color:var(--muted)}
 .choice:disabled{opacity:.55;cursor:not-allowed}
+/* nota 210: schermata «Per cosa ti serve il confronto?» — icone e titoli più grandi,
+   niente più sottotitolo sotto Luce e gas / Solo luce / Solo gas. */
+.choices--fornitura .choice{padding:18px 20px}
+.choices--fornitura .choice .icon{font-size:3rem;line-height:1}
+.choices--fornitura .choice .txt strong{font-size:1.35rem;font-weight:800}
 
 .btn{display:block;padding:14px 22px;border:none;border-radius:10px;font-size:1rem;font-weight:700;cursor:pointer;transition:.2s;width:100%}
 .btn-primary{background:var(--primary);color:#fff}
@@ -320,7 +324,7 @@ table.summary.oneLine td{white-space:nowrap}
 #btnRicalcola.da-premere{animation:ricalPulsa 1.1s ease-in-out infinite;background:#0c5a9e !important}
 /* nota 113: la frase della stima preliminare deve staccare dal resto, non sparire
    nel grigio del sottotitolo. */
-.stima-avviso{background:#fff6e0;border:1px solid #e9c46a;border-left:5px solid #d99a00;border-radius:9px;padding:9px 12px;margin:8px 0 10px;font-size:.92rem;line-height:1.35;color:#5c4300;font-weight:600}
+.stima-avviso{background:#fff6e0;border:1px solid #e9c46a;border-left:5px solid #d99a00;border-radius:9px;padding:9px 12px;margin:8px 0 10px;font-size:.92rem;line-height:1.35;color:#5c4300;font-weight:600;text-align:center}
 .stima-avviso b{color:#a35a00}
 /* nota 108: la testata dell'analisi è un flex: il pulsante «Torna indietro» prende il
    suo spazio e NON copre più il sottotitolo (prima era assoluto e lo copriva). */
@@ -385,37 +389,25 @@ table.summary.oneLine td{white-space:nowrap}
 <style id="v6-home-css">
 /* nota 146z-quater: home compatta e pulsante "Inizia ora" protagonista (PC + mobile) */
 .v6-home{padding:22px 0}
-.v6-home .v6-hero-icon{font-size:2.1rem !important;margin-bottom:8px}
+.v6-home .v6-hero-icon{font-size:4.2rem !important;margin-bottom:8px}
 .v6-home .title{font-size:1.55rem;line-height:1.22}
 .v6-home .sub{font-size:.9rem;margin-top:6px}
 .v6-home .card{margin-top:14px;padding:16px}
 .v6-home .btn-primary{padding:15px 20px;font-size:1.08rem;font-weight:800;letter-spacing:.01em;box-shadow:0 8px 20px rgba(16,54,95,.22)}
 @media(max-width:700px){
   .v6-home{padding:14px 0}
-  .v6-home .v6-hero-icon{font-size:1.7rem !important;margin-bottom:6px}
+  .v6-home .v6-hero-icon{font-size:3.4rem !important;margin-bottom:6px}
   .v6-home .title{font-size:1.3rem}
   .v6-home .sub{font-size:.85rem;margin-top:4px}
   .v6-home .card{margin-top:10px;padding:13px}
   .v6-home .btn-primary{padding:14px 16px;font-size:1.05rem}
 }
-/* nota 146z-quinquies: riempimento home (chip 3 passi + perche' conviene) */
-.v6-chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
-.v6-chip{background:#f8fafd;border:1px solid var(--border);border-radius:12px;padding:10px 6px;text-align:center}
-.v6-chip span{display:block;font-size:1.25rem;line-height:1}
-.v6-chip b{display:block;font-size:.9rem;margin-top:4px;color:var(--text)}
-.v6-chip small{display:block;font-size:.72rem;color:var(--muted);margin-top:1px}
-.v6-perche{list-style:none;padding:0;margin:14px 0 0;text-align:left;display:grid;gap:7px}
-.v6-perche li{position:relative;padding-left:24px;font-size:.88rem;color:var(--muted);line-height:1.35}
-.v6-perche li:before{content:'✓';position:absolute;left:4px;top:0;color:var(--success);font-weight:800}
-@media(max-width:700px){
-  .v6-chips{gap:6px;margin-top:10px}
-  .v6-chip{padding:8px 4px}
-  .v6-chip span{font-size:1.1rem}
-  .v6-chip b{font-size:.82rem}
-  .v6-chip small{font-size:.66rem}
-  .v6-perche{margin-top:12px;gap:6px}
-  .v6-perche li{font-size:.82rem}
-}
+/* nota 208 (v7.6): via i 3 passi «Carichi/Confronti/Scegli» e l'elenco «perché conviene»:
+   la home resta icona → titolo → pulsante (niente testo ridondante). */
+/* nota 209 (v7.6): sul telefono il titolo va a capo dopo «In 3 click scopri quanto»:
+   «puoi risparmiare su Luce e Gas» parte su una riga sua. Su PC resta su una riga sola. */
+.v6-home .solo-cell{display:inline}
+@media(max-width:700px){ .v6-home .solo-cell{display:block} }
 /* nota 146r-bis: recensioni Google ripristinate (PC + mobile) */
 .reviews{display:flex;align-items:center;gap:14px;margin-top:14px;padding:12px 14px;background:#fff;border:1px solid var(--border);border-radius:12px;color:var(--text);text-decoration:none;font-size:.9rem}
 .reviews .stars{color:var(--warning);font-size:1.05rem;letter-spacing:2px;white-space:nowrap}
@@ -837,24 +829,12 @@ function vHome(){
   showDock(false);
   return `
   <div class="anim v6-home" style="text-align:center;padding:36px 0">
-    <div class="v6-hero-icon" style="font-size:3.4rem;margin-bottom:14px;letter-spacing:.15em">⚡<span style="font-size:.72em">🔥</span></div>
-    <h1 class="title">In 3 click scopri quanto puoi risparmiare</h1>
-    <p class="sub">Gratis, senza impegno — e con un consulente vero se vuoi un parere in più.</p>
+    <div class="v6-hero-icon" style="font-size:4.2rem;margin-bottom:14px;letter-spacing:.15em">⚡<span style="font-size:.72em">🔥</span></div>
+    <h1 class="title">In 3 click scopri quanto<span class="solo-cell"> puoi risparmiare su Luce e Gas</span></h1>
+    <p class="sub">Gratis, senza impegno — e con un consulente vero<span class="solo-cell"> se vuoi un parere in più.</span></p>
     <div class="card" style="text-align:left">
-      <button class="btn btn-primary" onclick="clearSession(); go('test')">Inizia ora — è gratis</button>
-      <div style="margin-top:10px;text-align:center"><button class="sc-link-mail" onclick="SCT.apri()">📧 Preferisci continuare dal tuo PC?<br>Clicca qui: ti mandiamo il link del portale via email</button></div>
+      <button class="btn btn-primary" style="padding:18px 20px;font-size:1.32rem;font-weight:800" onclick="clearSession(); go('test')">Inizia ora</button>
     </div>
-    <div class="v6-chips">
-      <div class="v6-chip"><span>📄</span><b>Carichi</b><small>PDF o foto</small></div>
-      <div class="v6-chip"><span>📊</span><b>Confronti</b><small>offerte attuali</small></div>
-      <div class="v6-chip"><span>✅</span><b>Scegli</b><small>senza impegno</small></div>
-    </div>
-    <ul class="v6-perche">
-      <li>Analisi del potenziale risparmio in base alle tue bollette e alle offerte attive</li>
-      <li>Offerte sempre aggiornate, prezzi chiari senza sorprese</li>
-      <li>Consulenza gratuita, senza costi di attivazione</li>
-      <li>Un consulente vero, se vuoi un parere in più</li>
-    </ul>
     <a class="reviews" href="${REVIEWS_URL}" target="_blank" rel="noopener">
       <span class="stars">★★★★★</span>
       <span><strong>PagoTroppo by DDM Soluzioni</strong> — leggi le recensioni dei nostri clienti su Google</span>
@@ -877,7 +857,6 @@ function vTest(){
   ${stepsBar(1)}
   <div class="anim card">
     <h1 class="title">Sei un privato o un'azienda?</h1>
-    <p class="sub">Per il privato vedi subito le offerte con una stima sui consumi medi; se hai la bolletta, caricala e ottieni l'analisi precisa dei tuoi consumi e del prezzo reale.</p>
 
     <div class="choices">
       <button class="choice ${state.cliente==='privato'?'selected':''}" onclick="pickCliente('privato')">
@@ -909,14 +888,13 @@ function vPrivatoUtenza(){
   ${stepsBar(2)}
   <div class="anim card">
     <h1 class="title">Per cosa ti serve il confronto?</h1>
-    <p class="sub">Serve solo a non mostrarti offerte che non ti riguardano. Puoi cambiarlo anche dopo, dalla pagina delle offerte.</p>
-    <div class="choices">
+    <div class="choices choices--fornitura">
       <button class="choice" onclick="scelgoUtenzaPasso('entrambi')">
-        <span class="icon">⚡🔥</span><span class="txt"><strong>Luce e gas</strong><span>Ho entrambe le forniture</span></span></button>
+        <span class="icon">⚡🔥</span><span class="txt"><strong>Luce e Gas</strong></span></button>
       <button class="choice" onclick="scelgoUtenzaPasso('luce')">
-        <span class="icon">⚡</span><span class="txt"><strong>Solo luce</strong><span>Fornitura elettrica</span></span></button>
+        <span class="icon">⚡</span><span class="txt"><strong>Solo Luce</strong></span></button>
       <button class="choice" onclick="scelgoUtenzaPasso('gas')">
-        <span class="icon">🔥</span><span class="txt"><strong>Solo gas</strong><span>Fornitura gas</span></span></button>
+        <span class="icon">🔥</span><span class="txt"><strong>Solo Gas</strong></span></button>
     </div>
   </div>`;
 }
@@ -935,30 +913,20 @@ function scelgoUtenzaPasso(u){
 function proseguiSenzaBollette(){ postStima({}); }
 function vPrivatoBolletta(){
   showDock(false);
-  const u = state.utenza || 'entrambi';
-  const mat = u === 'luce' ? 'la fornitura elettrica' : (u === 'gas' ? 'la fornitura gas' : 'luce e gas');
-  const medi = u === 'luce' ? 'circa 2.700 kWh all\'anno'
-    : (u === 'gas' ? 'circa 1.400 Smc all\'anno' : 'circa 2.700 kWh e 1.400 Smc all\'anno');
   return `
   ${stepsBar(2)}
   <div class="anim card">
-    <h1 class="title">Hai la bolletta a portata di mano?</h1>
-    <p class="sub">Con una bolletta di <b>${mat}</b> leggiamo i tuoi consumi reali e il prezzo che paghi già oggi: il risparmio che vedi è quello vero, non una media.</p>
+    <h1 class="title titolo-una-riga">Hai la bolletta a portata di mano?</h1>
     <div style="display:grid;gap:8px;margin-top:14px">
       <button class="btn btn-primary" style="padding:15px 18px;font-size:1.02rem;font-weight:800" onclick="go('upload')">📄 Carica la bolletta — analisi precisa</button>
-      <div class="hint" style="text-align:center;font-size:.78rem">PDF o foto: la leggiamo noi, e se qualcosa non torna puoi correggerlo.</div>
     </div>
     <div style="display:flex;align-items:center;gap:10px;margin:20px 0 12px">
       <div style="flex:1;height:1px;background:var(--border)"></div>
       <span style="font-size:.78rem;color:var(--muted);font-weight:700;letter-spacing:.04em">OPPURE</span>
       <div style="flex:1;height:1px;background:var(--border)"></div>
     </div>
-    <button class="btn" style="width:100%;padding:14px 18px;font-size:1rem;font-weight:800;background:#fff;color:var(--primary-600);border:2px solid var(--primary);border-radius:12px" onclick="proseguiSenzaBollette()">Prosegui senza bollette →</button>
-    <div style="margin-top:10px;font-size:.83rem;line-height:1.45;color:#25476b;background:#eef4fb;border:1px solid #cfd8e6;border-radius:10px;padding:10px 12px">
-      📊 Andiamo avanti con una <b>stima</b>: prezzi di mercato aggiornati (PUN/PSV + spread) e <b>consumi medi di una famiglia italiana</b> (${medi}).
-      Nella pagina delle offerte puoi cambiare consumi e prezzo, oppure caricare la bolletta dopo.
-    </div>
-    <div style="margin-top:14px;text-align:center"><button class="btn-link" style="font-size:.82rem" onclick="go('privato-utenza')">← Cambia fornitura (${u === 'luce' ? 'solo luce' : u === 'gas' ? 'solo gas' : 'luce e gas'})</button></div>
+    <button class="btn" style="width:100%;padding:16px 18px;font-size:1.08rem;font-weight:800;background:#eef4fb;color:var(--primary-600);border:2px solid var(--primary);border-radius:12px;box-shadow:0 6px 14px rgba(12,90,158,.14)" onclick="proseguiSenzaBollette()">Prosegui senza bollette — analisi stimata</button>
+    <div style="margin-top:10px;text-align:center"><button class="sc-link-mail" onclick="SCT.apri()">📧 Preferisci continuare dal tuo PC?<br>Clicca qui: ti mandiamo il link del portale via email</button></div>
   </div>`;
 }
 
@@ -1022,15 +990,6 @@ function vUpload(){
   <div class="anim card">
     <h1 class="title tit-upload" style="font-size:clamp(.8rem,3.8vw,1.3rem);line-height:1.2;max-width:100%">${due ? 'Carica qui sotto le tue bollette luce e gas' : 'Carica qui sotto la tua bolletta ' + (sezioni[0].tipo === 'gas' ? 'gas' : 'luce')}</h1>
 
-    <div class="box-email">
-      <div class="bx-t">📧 Dove la trovo? Di solito arriva via email</div>
-      <div class="bx-b">
-        Apri la tua posta (Gmail, Outlook, Libero, Virgilio…) e cerca <b>«bolletta»</b> o il <b>nome del tuo fornitore</b> (Enel, A2A, Magis…).
-        Apri l'email e <b>scarica l'allegato PDF</b>, poi caricalo qui sotto.
-        Se il gestore manda solo un <b>link</b>, apri l'email e scarica il PDF dalla sua pagina.
-      </div>
-    </div>
-
     <div class="dropzone" id="dz-bolletta" style="margin-top:10px" onclick="$('#dzf-bolletta').click()">
       <div class="icon">📄</div>
       <strong>${due ? 'Tocca per caricare, una alla volta, le tue bollette di luce e gas' : 'Tocca per caricare la bolletta'}</strong>
@@ -1041,7 +1000,7 @@ function vUpload(){
     <div style="margin-top:10px;text-align:center"><button class="sc-link-mail" onclick="SCT.apri()">📧 Preferisci continuare dal tuo PC?<br>Clicca qui: ti mandiamo il link del portale via email</button></div>
     <div id="files-bolletta"></div>
     <div id="upErr"></div>
-    <div class="alert info">Per le aziende puoi caricare fino a 10 bollette per utenza (10 POD luce e 10 PDR gas).</div>
+    ${state.cliente === 'azienda' ? '<div class="alert info" style="text-align:center">Per le aziende puoi caricare fino a 10 bollette per utenza (10 POD luce e 10 PDR gas).</div>' : ''}
     <div style="display:grid;gap:10px;margin-top:18px">
       <button class="btn btn-primary" onclick="inviaBollette()">Invia le bollette e continua</button>
       <button class="btn btn-ghost" onclick="noBolletta()">Non ho la bolletta a portata di mano</button>
@@ -4914,8 +4873,8 @@ function prezzoEsempioMercato(m){
 function hintRigaPrezzo(m){
   const ex = prezzoEsempioMercato(m);
   return m === 'luce'
-    ? "Voce della SOLA energia: «Corrispettivo per il consumo» o «Prezzo energia» (€/kWh), nello «Scontrino dell'energia». Es. " + ex + ". NON il «prezzo unitario medio» (comprende rete e oneri) e nemmeno il totale in euro."
-    : "Voce della SOLA materia gas: «Corrispettivo per il consumo» o «Prezzo materia prima» (€/Smc), nello «Scontrino del gas». Es. " + ex + ". NON il «prezzo unitario medio» (comprende rete e oneri) e nemmeno il totale in euro.";
+    ? "Voce della SOLA energia: «Corrispettivo per il consumo» o «Prezzo energia» (€/kWh), nello «Scontrino dell'energia». Es. " + ex + ". NON il «prezzo unitario medio»: è più alto perché comprende rete e oneri. E nemmeno il totale in euro."
+    : "Voce della SOLA materia gas: «Corrispettivo per il consumo» o «Prezzo materia prima» (€/Smc), nello «Scontrino del gas». Es. " + ex + ". NON il «prezzo unitario medio»: è più alto perché comprende rete e oneri. E nemmeno il totale in euro.";
 }
 function boxPrezzoNonLetto(l, g){
   /* nota 110 (v7.0): nella stima senza bollette i campi sono modificabili DENTRO
@@ -4987,6 +4946,8 @@ function datiStimaCompatta(){
   const ha = m => m === 'luce' ? !!(l.consumo_anno || l.prezzo_attuale_kwh) : !!(g.consumo_anno || g.prezzo_attuale_smc);
   const materie = ['luce', 'gas'].filter(ha);
   if(!materie.length) return '';
+  /* nota 213: bollette già caricate? (state.files tiene i file scelti per materia) */
+  const haFile = !!(state.files && (((state.files.luce || []).length) || ((state.files.gas || []).length)));
   const inp = 'width:74px;padding:3px 6px;border:1px solid #cfd8e6;border-radius:6px;font:inherit;font-size:.78rem;text-align:right';
   const num = v => v ? String(Math.round(v * 1e4) / 1e4).replace('.', ',') : '';
   const riga = m => {
@@ -5001,15 +4962,27 @@ function datiStimaCompatta(){
       + '</div>';
   };
   return '<div class="anim card" id="dati-stima" style="margin:14px 0;padding:12px 12px;text-align:center">'
-    + '<b style="font-size:.9rem;display:block">I tuoi dati</b>'
-    + '<span style="color:var(--muted);font-size:.74rem;display:block;margin-top:2px">correggili e premi Ricalcola: stima e offerte si rifanno</span>'
+    + '<b style="font-size:.9rem;display:block">I tuoi dati <span style="font-weight:600;color:var(--muted);font-size:.72rem">(facoltativo)</span></b>'
+    /* nota 210: qui il cliente deve capire SUBITO che i due numeri si copiano dalla sua
+       bolletta e che sono facoltativi (se non li sa restano i valori medi di mercato). */
+    + '<div style="color:#2b4a6b;font-size:.76rem;line-height:1.38;margin-top:4px">Se hai la bolletta sotto mano, <b>scrivi qui i tuoi dati</b>: il <b>consumo annuo</b> e il <b>prezzo della sola energia</b> (li trovi nello scontrino della fornitura). Se non li sai, lascia i valori già scritti: sono la media di una famiglia italiana e il prezzo di mercato del mese.</div>'
     + '<button id="btnRicalcola" class="btn btn-primary" style="display:inline-block;width:auto;margin-top:8px;padding:7px 26px;font-size:.84rem;font-weight:800" onclick="ricalcolaTutto()">Ricalcola</button>'
     + '<div style="display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:10px;font-size:.8rem;justify-content:center">' + materie.map(riga).join('') + '</div>'
     + '<div id="pcmErr"></div>'
     + '<details style="margin-top:9px;font-size:.74rem"><summary style="cursor:pointer;color:#0c5a9e">📄 Dove trovo questi due numeri?</summary>'
     +   materie.map(m => '<div style="margin-top:5px;text-align:left">' + hintRigaPrezzo(m) + esempioRigaPrezzo(m) + '</div>').join('')
     + '</details>'
-    + '<div style="margin-top:10px;text-align:center"><button class="btn btn-primary" style="display:inline-block;width:auto;padding:6px 14px;font-size:.8rem;font-weight:800" onclick="go(\'upload\')">📄 Carica le bollette per l\'analisi approfondita</button></div>'
+    /* nota 213: questo invito compare SOLO se il cliente non ha ancora caricato
+       bollette; se le ha già caricate resta un link sobrio per aggiornarle. */
+    + (haFile
+        ? '<div style="margin-top:10px;text-align:center"><button class="btn-link" style="font-weight:700;font-size:.84rem" onclick="go(\'upload\')">📄 Carica altre bollette o aggiornale</button></div>'
+        : '<div style="margin-top:12px;text-align:center">'
+          + '<div style="font-size:.88rem;font-weight:800;color:#0c5a9e;margin-bottom:7px">Non hai ancora caricato la bolletta?</div>'
+          + '<button class="btn btn-primary" style="display:inline-block;width:auto;padding:13px 22px;font-size:1rem;font-weight:800;box-shadow:0 8px 18px rgba(12,90,158,.22)" onclick="go(\'upload\')">📄 Carica le bollette per l\'analisi automatica approfondita</button>'
+          + '<div style="margin-top:6px;font-size:.72rem;color:var(--muted);line-height:1.3">Meglio ancora: carichi l\'ultima bolletta e i dati li leggiamo noi.</div>'
+          + '</div>')
+    /* nota 210: il consulente si può chiamare già qui, senza arrivare in fondo alla pagina. */
+    + '<div style="margin-top:10px;padding:8px 10px;background:#f4f9ff;border:1.5px solid #b9d5f2;border-radius:10px;font-size:.78rem;color:#0b3f6e;line-height:1.35">Non hai la bolletta o hai un dubbio? Chiamami pure: <b style="font-size:1rem;white-space:nowrap">📞 ' + TEL_CONSULENTE + '</b></div>'
     + '</div>';
 }
 /* nota 115: la card completa dei dati (bolletta letta, aziende) resta in fondo */
@@ -5025,7 +4998,7 @@ function datiStimaCard(){
       ? `<div class="alert info" style="margin-top:10px">
       <div style="white-space:nowrap;overflow:hidden;font-size:min(1.5vw,.88rem);line-height:1.3;letter-spacing:-.01em">📄 <b>Vuoi analizzare direttamente la tua bolletta?</b> Caricala cliccando qui: cerchiamo di leggerla automaticamente e ricalcoliamo il risparmio.</div>
       <div style="margin-top:10px;text-align:center">
-        <button class="btn btn-primary" style="display:inline-block;width:auto;padding:11px 22px;font-size:.95rem;font-weight:800;text-align:center" onclick="go('upload')">📄 Carica le bollette per l'analisi approfondita</button>
+        <button class="btn btn-primary" style="display:inline-block;width:auto;padding:11px 22px;font-size:.95rem;font-weight:800;text-align:center" onclick="go('upload')">📄 Carica le bollette per l'analisi automatica approfondita</button>
       </div>
     </div>`
       : `<div style="margin:10px 0;text-align:center"><button class="btn-link" style="font-weight:700;font-size:.85rem" onclick="go('upload')">📄 Carica altre bollette o aggiornale</button></div>`) : ''}
@@ -5110,13 +5083,19 @@ function esempioRigaPrezzo(m){
     + '<span style="' + (hl ? '' : 'color:#5b6b7d') + '">' + k + '</span><span style="white-space:nowrap">' + v + '</span></div>';
   const ex = prezzoEsempioMercato(m);
   const un = luce ? '€/kWh' : '€/Smc';
+  /* nota 214: il «prezzo unitario medio» (rete + oneri + accise) è SEMPRE PIU' ALTO del
+     prezzo della sola materia energia. Prima l'esempio mostrava un medio piu' basso (0,138
+     contro 0,2608), cosa impossibile su una bolletta vera: ora si calcola dal prezzo
+     mostrato, cosi' l'ordine resta sempre corretto qualunque sia il prezzo di mercato. */
+  const nEx = Number(String(ex).replace(',', '.')) || (luce ? 0.2308 : 0.9458);
+  const medio = String(Math.round(nEx * 1.5 * 1e4) / 1e4).replace('.', ',');
   return '<div style="margin:5px 0 2px;border:1px dashed #b9c6d6;border-radius:8px;padding:6px 8px;background:#fff;font-size:.68rem;line-height:1.35">'
     + '<div style="font-weight:800;margin-bottom:3px;color:#0c5a9e">' + (luce ? 'Scontrino dell\'energia (esempio)' : 'Scontrino del gas (esempio)') + '</div>'
     + R('Totale da pagare', luce ? '78,90 €' : '64,20 €')
-    + R(luce ? 'di cui spesa per la vendita di energia elettrica' : 'di cui spesa per la vendita di gas naturale', '')
+    + R(luce ? 'di cui spesa per la vendita di energia elettrica' : 'di cui spesa per la vendita di gas naturale', luce ? '34,50 €' : '26,10 €')
     + R(luce ? 'Corrispettivo per il consumo (sola energia)' : 'Corrispettivo per il consumo (sola materia)', ex + ' ' + un, true)
-    + R('Prezzo unitario medio (rete + oneri inclusi)', luce ? '0,138013 €/kWh' : '0,8412 €/Smc')
-    + '<div style="margin-top:4px;color:#8a5a00">↑ scrivi il prezzo della <b>sola energia</b>: <b>' + ex + '</b> (con la virgola). Il «prezzo unitario medio» NON va usato: comprende rete e oneri.</div>'
+    + R('Prezzo unitario medio (rete + oneri inclusi)', medio + ' ' + un)
+    + '<div style="margin-top:4px;color:#8a5a00">↑ scrivi il prezzo della <b>sola energia</b>: <b>' + ex + '</b> (con la virgola). Il «prezzo unitario medio» è <b>più alto</b> perché comprende rete e oneri: non va usato.</div>'
     + '</div>';
 }
 function ricalcolaPrezzoManuale(){
@@ -5588,9 +5567,17 @@ function garanziaCard(o){
   const v = (o && o.vincolo) || null;
   const esc = s => String(s || '').replace(/</g, '&lt;');
   const mesi = Number((v && v.garanzia_mesi) || 0);
-  const txt = mesi
-    ? 'prezzo fisso e commercializzazione invariabili per ' + mesi + ' mesi dalla data di attivazione.'
+  /* nota 215: frase breve — «commercializzazione invariabile» e «dalla data di
+     attivazione» sono superflui (e su cellulare allungavano troppo la riga). */
+  const grezzo = mesi
+    ? 'prezzo fisso per ' + mesi + ' mesi.'
     : ((noteVerificateCard(o).find(x => x.garanzia) || {}).garanzia || '');
+  const txt = String(grezzo)
+    .replace(/\s*e\s+commercializzazione\s+invariabil[ei]/gi, '')
+    .replace(/\s*dalla\s+data\s+di\s+attivazione/gi, '')
+    .replace(/\s+([.,;])/g, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
   return txt ? esc(txt) : '';
 }
 function notaVincoloCard(o){
@@ -5746,7 +5733,6 @@ function vOfferte(){
     }
   }
   state.__schedeCard = list;   /* nota 50: copia della lista per la scheda offerta (indice) */
-  const nGestori = ordered.length;   /* solo gestori mostrati: quello attuale è escluso */
   const al = (state.analisi || {}).luce || {}, ag = (state.analisi || {}).gas || {};
   const attuali = [al.prezzo_attuale_kwh ? 'luce attuale ' + eurP(al.prezzo_attuale_kwh) + '/kWh' : '', ag.prezzo_attuale_smc ? 'gas attuale ' + eurP(ag.prezzo_attuale_smc) + '/Smc' : ''].filter(Boolean).join(' · ');
   const subOfferte = attuali
@@ -5760,7 +5746,6 @@ function vOfferte(){
   ${stepsBar(3)}
   ${stimaTestata()}
   <div class="anim">
-    <h1 class="title v6-titolo-compatto" style="margin-top:22px;font-size:clamp(.8rem,3.6vw,1.5rem);white-space:nowrap;max-width:100%">Le migliori offerte in ordine di risparmio!</h1>
     <p class="sub">${subOfferte}</p>
     ${pool.nota ? `<div class="alert info">${pool.nota}</div>` : ''}
     ${state.offertaScelta ? `<div class="alert info">✅ Offerta selezionata: <b>${ordEsc(state.offertaScelta)}</b>${state.offertaSceltaCte ? ' — <span style="font-size:.8rem">' + ordEsc(state.offertaSceltaCte) + '</span>' : ''}. La card completa è nella lista qui sotto, evidenziata con il badge <b>✅ La tua scelta</b>: i suoi bottoni <b>riprendono la richiesta da dove l'hai lasciata</b>, senza perdere i dati già compilati.</div>` : ''}
@@ -5787,15 +5772,17 @@ ${list.map((o,ix)=>{
       const inCorso = sel && state.ordine && state.ordine.avviato
         && (cEff === '' ? normGest(state.ordine.gest) === normGest(gEff) : String(state.ordine.cte || '') === cEff);
       return `
+    ${best ? '<div style="margin:18px 0 8px;text-align:center"><span class="badge" style="background:var(--success);color:var(--primary-ink);font-size:1.02rem;padding:8px 18px;font-weight:800;box-shadow:0 6px 14px rgba(13,122,63,.18)">🏆 La migliore per la tua stima</span></div>' : ''}
+    ${ix === 1 ? '<h2 class="title" style="margin:26px 0 10px;font-size:clamp(.95rem,3.2vw,1.3rem);line-height:1.25">Ecco le altre offerte che abbiamo per farti risparmiare</h2>' : ''}
     <div class="offer c-${(o.luce && o.gas) ? 'entrami' : (o.gas ? 'gas' : 'luce')}"${(best || sel) ? ' style="border:2px solid var(--primary);background:var(--primary-100)"' : ''}>
       <div class="head">
         <div class="name"${best ? ' style="font-size:1.2rem"' : ''}>${o.gestore}</div>
         ${o.solo_rid ? '<span class="badge" style="background:#fff4e0;color:#8a5a00;font-size:.95rem;padding:6px 12px;cursor:pointer" title="Offerta attivabile solo con addebito automatico (RID)" onclick="event.stopPropagation();avvisoRidObbligatorio(' + "'" + ordEsc(o.gestore) + "'" + ')">🔒 Solo con RID</span>' : ''}
-        ${(() => { const l = o.__luceCte || '', g2 = o.__gasCte || ''; const nomi = (l && g2 && l !== g2) ? 'CTE luce: ' + l + ' — CTE gas: ' + g2 : ((l || g2) ? 'CTE: ' + (l || g2) : ''); return nomi ? '<div style="font-size:.78rem;color:var(--muted)">' + nomi + '</div>' : (o.nomeCte ? '<div style="font-size:.78rem;color:var(--muted)">' + o.nomeCte + '</div>' : ''); })()}
+        ${(() => { const l = o.__luceCte || '', g2 = o.__gasCte || ''; const nomi = (l && g2 && l !== g2) ? 'CTE luce: ' + l + ' — CTE gas: ' + g2 : ((l || g2) ? 'CTE: ' + (l || g2) : ''); return nomi ? '<div style="font-size:.64rem;line-height:1.25;color:var(--muted)">' + nomi + '</div>' : (o.nomeCte ? '<div style="font-size:.64rem;line-height:1.25;color:var(--muted)">' + o.nomeCte + '</div>' : ''); })()}
         ${o.vincolo && (o.vincolo.mesi || o.vincolo.fino || o.vincolo.penale) ? badgeVincolo(o.vincolo) : ''}
-        ${best ? '<span class="badge" style="background:var(--success);color:var(--primary-ink);font-size:.95rem;padding:6px 12px">🏆 La migliore per la tua stima</span>' : ''}
         ${sel ? '<span class="badge" style="background:var(--primary);color:var(--primary-ink);font-size:.95rem;padding:6px 12px">✅ La tua scelta</span>' : ''}
         ${o.__mix ? '<span class="badge" style="background:var(--success);color:var(--primary-ink);font-size:.95rem;padding:6px 12px">🏆 Mix migliore per la tua azienda</span>' : ''}
+        ${o.validaFino ? '<div style="margin-top:4px;font-size:.74rem;font-weight:700;color:#a35a00">⏳ Valida fino al ' + dF(o.validaFino) + '</div>' : ''}
       </div>
       ${o.__mix ? '<div class="hint" style="margin-top:8px">💡 Combinazione ottimizzata per i tuoi consumi: luce e gas di due gestori diversi, sommati per il risparmio massimo. Due forniture, due conferme separate.</div>' : ''}
       ${o.__mix && (r.detL || r.detG) ? `<div style="margin:10px 0 2px;background:var(--card);border:1px dashed #b9c2d0;border-radius:10px;padding:10px 14px;font-size:.85rem">
@@ -5807,7 +5794,7 @@ ${list.map((o,ix)=>{
       ${fuoriF ? `<div style="margin:12px 0 2px;background:#fff7e6;border:1.5px solid #d97706;border-radius:10px;padding:12px 14px;font-size:.92rem">🔒 <b>Non per la tua fornitura</b> — ${fuoriF === 'potenza' ? 'potenza' : 'consumo'} fuori fascia${fOutTxt ? ' (riservata a ' + fOutTxt + ')' : ''}.<br><span style="color:var(--muted);font-size:.82rem">Risparmio teorico ${rStr}, ma i tuoi dati non rientrano nei requisiti: non viene proposta. Vedi le card in alto, compatibili con la tua fornitura.</span></div>`
         : (rStr ? `<div style="margin:12px 0 2px;background:linear-gradient(135deg,#eafaf0,#d5f0df);border:1px solid #9dd6b0;border-radius:13px;padding:15px 16px;font-size:.92rem;font-weight:800;text-align:center;cursor:pointer" onclick="apriSchedaOfferta(${ix})" title="Clicca per leggere la scheda completa di questa offerta">⚡ Risparmio stimato rispetto alla tua bolletta: <b style="color:#0d7a3f;font-size:2.1rem;font-family:var(--font-display);display:block;line-height:1.1">${rStr}</b><br><span style="color:var(--muted);font-size:.8rem">${ridSconto(o) ? 'Comprende il −' + ridSconto(o).pct + ' che si ottiene <b>solo attivando il RID bancario</b>.' : ''}</span></div>` : '')}
       ${fuoriF ? '' : ''}
-      ${(fuoriF && !inCorso) ? '' : (inCorso ? `<button class="btn btn-primary" style="margin-top:12px" onclick="avviaOrdine('${gA}', '${cA}')">▶ Continua la richiesta da dove l'hai lasciata</button>` : `<button class="btn btn-primary" style="margin-top:12px;font-size:1rem;font-weight:800;padding:12px 18px" onclick="apriSchedaOfferta(${ix})">📄 Maggiori info: prezzi, vincoli e dubbi</button>`)}
+      ${(fuoriF && !inCorso) ? '' : (inCorso ? `<button class="btn btn-primary" style="margin-top:12px" onclick="avviaOrdine('${gA}', '${cA}')">▶ Continua la richiesta da dove l'hai lasciata</button>` : `<div style="margin-top:12px;text-align:center"><div style="font-size:.85rem;color:var(--muted);line-height:1.35;margin-bottom:7px">👀 Guarda prezzi, vincoli e come funziona: dalla scheda puoi <b>aderire all'offerta</b>.</div><button class="btn btn-primary" style="font-size:1.02rem;font-weight:800;padding:13px 18px" onclick="apriSchedaOfferta(${ix})">📄 Vedi i dettagli e aderisci</button></div>`)}
 
 
     </div>${(ix === 0 && datiInCima) ? datiStimaCompatta() : ''}`; }).join('')}
@@ -5817,7 +5804,6 @@ ${list.map((o,ix)=>{
     ${!state.mostraTutte && orderedAll.length > list.length ? `<button class="btn btn-primary" style="margin-top:14px" onclick="state.mostraTutte = true; render('offerte-view')">Mostra tutte le ${orderedAll.length} offerte in vigore</button>` : ''}
 
     ${state.ripresaT ? `<div class="alert info" style="margin-top:14px">Bentornato: il test del <b>${dF(new Date(state.ripresaT).toISOString().slice(0, 10))}</b> è ancora qui, già pronto con analisi e offerte. Se provi altre bollette o ricominci da zero, il bottone qui sotto tutto cancella.</div>` : ''}
-    <div class="alert info" style="margin-top:14px">✓ <b>Verifica reale</b>: ${nGestori} gestori censiti dal nostro ufficio e aggiornati il ${state.regAggiornato ? dF(state.regAggiornato.slice(0, 10)) : 'oggi'} — le prime ${Math.min(5, ordered.length)} sono le più convenienti per te.<br>⚠ <b>Attenzione ai tempi</b>: le CTE sono promozioni a tempo — la compagnia può modificarle o ritirarle in anticipo senza preavviso (fine promozione o esaurimento dei volumi). Se ti interessa: <b>completa la richiesta ora</b>, o al più presto — qui sotto, o fatti inviare il riepilogo via email.</div>
 
     <button class="btn btn-ghost" style="margin-top:10px;align-self:flex-start" onclick="ricominciaTest()">⟳ Ricomincia (altre bollette o nuovo test)</button>
     ${btnIndietro()}
@@ -5972,8 +5958,8 @@ function vDatiMancanti(){
   const nomeMateria = m => m === 'luce' ? '⚡ Luce' : '🔥 Gas';
   const hintDi = (m, c) => c === 'prezzo'
     ? (m === 'luce'
-      ? `Voce della SOLA energia: «Corrispettivo per il consumo» o «Prezzo energia» (€/kWh), nello «Scontrino dell'energia». Es. ${prezzoEsempioMercato('luce')}. NON il «prezzo unitario medio» (comprende rete e oneri) e nemmeno il totale in euro.`
-      : `Voce della SOLA materia gas: «Corrispettivo per il consumo» o «Prezzo materia prima» (€/Smc), nello «Scontrino del gas». Es. ${prezzoEsempioMercato('gas')}. NON il «prezzo unitario medio» (comprende rete e oneri) e nemmeno il totale in euro.`)
+      ? `Voce della SOLA energia: «Corrispettivo per il consumo» o «Prezzo energia» (€/kWh), nello «Scontrino dell'energia». Es. ${prezzoEsempioMercato('luce')}. NON il «prezzo unitario medio»: è più alto perché comprende rete e oneri. E nemmeno il totale in euro.`
+      : `Voce della SOLA materia gas: «Corrispettivo per il consumo» o «Prezzo materia prima» (€/Smc), nello «Scontrino del gas». Es. ${prezzoEsempioMercato('gas')}. NON il «prezzo unitario medio»: è più alto perché comprende rete e oneri. E nemmeno il totale in euro.`)
     : (m === 'luce'
       ? `Riga «consumo annuo» (o la somma delle fasce F1+F2+F3 di tutti i periodi dell'anno). Se c'è scritto «consumo annuo previsto» va bene quello.`
       : `Riga «consumo annuo» in Smc (o «indice di riferimento»/somma dei consumi fatturati dell'anno).`);
@@ -6303,7 +6289,7 @@ function vOffertaDettaglio(){
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
       <div>
         <h1 class="title" style="margin-bottom:2px">${o.gestore}</h1>
-        <div style="color:var(--muted);font-size:.85rem">${nomeL && nomeG && nomeL !== nomeG ? 'CTE luce: ' + nomeL + ' — CTE gas: ' + nomeG : ('CTE: ' + (nomeL || nomeG || o.nomeCte || '—'))}</div>
+        <div style="color:var(--muted);font-size:.72rem;line-height:1.25">${nomeL && nomeG && nomeL !== nomeG ? 'CTE luce: ' + nomeL + ' — CTE gas: ' + nomeG : ('CTE: ' + (nomeL || nomeG || o.nomeCte || '—'))}</div>
       </div>
       <button class="btn-link" onclick="go('offerte-view')">← tutte le offerte</button>
     </div>
@@ -6318,9 +6304,7 @@ function vOffertaDettaglio(){
     ${(o.fasciaLuce || o.fasciaGas) ? fasciaTag(o) : ''}
     ${o.validaFino ? `<div style="margin-top:10px;background:#fff4e5;border:1.5px solid #f0b45c;border-radius:10px;padding:11px 14px;text-align:center;font-size:.9rem;font-weight:700;color:#7a4a00">⏳ Valida fino al <b style="font-size:1.05rem;color:#a35a00">${dF(o.validaFino)}</b><br><span style="font-weight:600;font-size:.82rem;color:#8a5a00">La compagnia può ritirarla prima (fine promozione o volumi esauriti).</span></div>` : ''}
 
-    <h2 style="font-size:1.05rem;margin:18px 0 6px">📊 Quanto risparmi (o no)</h2>
-    ${rStr ? `<div style="background:var(--primary-100);border-radius:10px;padding:12px 14px">⚡ Risparmio stimato rispetto alla tua bolletta: <b style="color:var(--primary-600);font-size:1.3rem;font-family:var(--font-display)">${rStr}</b><br><span style="color:var(--muted);font-size:.8rem">${ridSconto(o) ? 'Comprende il −' + ridSconto(o).pct + ' che si ottiene <b>solo attivando il RID bancario</b>.' : ''}</span></div>` : '<div class="alert info">Per questa offerta non c\'è una stima di risparmio: o il prezzo non è pubblicato nella CTE, o il prezzo della tua bolletta è già più basso. Il consulente può verificarla in call.</div>'}
-    ${garanziaCard(o) ? `<div style="margin-top:10px;background:#eef6ff;border:2px solid #0c5a9e;border-left:7px solid #0c5a9e;border-radius:10px;padding:10px 12px;text-align:center"><div style="font-size:.92rem;font-weight:700;color:#0b3f6e;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">🔒 <b style="font-weight:800;white-space:nowrap">Prezzo garantito:</b> ${garanziaCard(o)}</div></div>` : ''}
+    ${garanziaCard(o) ? `<div style="margin-top:10px;background:#eef6ff;border:2px solid #0c5a9e;border-left:7px solid #0c5a9e;border-radius:10px;padding:9px 11px;text-align:center"><div style="font-size:clamp(.8rem,3.3vw,.95rem);font-weight:700;color:#0b3f6e;line-height:1.3">🔒 <b style="font-weight:800">Prezzo garantito:</b> ${garanziaCard(o)}</div></div>` : ''}
     ${calc.length ? `<div style="margin-top:10px;background:var(--card);border:1px dashed #b9c2d0;border-radius:10px;padding:10px 14px;font-size:.88rem">🧮 <b>Il calcolo in breve</b><br>${calc.join('<br>')}<br><span style="color:var(--muted);font-size:.78rem">Confronto con i prezzi attuali della TUA bolletta, non con le altre card.</span></div>` : ''}
 
     ${notaF}
