@@ -318,6 +318,9 @@ table.summary.oneLine td{white-space:nowrap}
 
 .btn-back-top{position:absolute;top:2px;right:0;background:var(--card);border:1.5px solid var(--muted);border-radius:999px;padding:6px 14px;font-size:.8rem;font-weight:700;color:var(--ink, #12203a);cursor:pointer;white-space:nowrap;opacity:.92}
 .btn-back-top:hover{background:var(--bg, #eef2f7)}
+/* nota 219: «Torna indietro» in linea, stesso aspetto della pillola (non posizionata) */
+.btn-back-inline{background:var(--card);border:1.5px solid var(--muted);border-radius:999px;padding:6px 14px;font-size:.8rem;font-weight:700;color:var(--ink, #12203a);cursor:pointer;white-space:nowrap}
+.btn-back-inline:hover{background:var(--bg, #eef2f7)}
 /* nota 112: il «Ricalcola» pulsa quando un dato della stima viene modificato,
    così si capisce che va premuto (niente più ricalcolo automatico). */
 @keyframes ricalPulsa{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(12,90,158,.55)}50%{transform:scale(1.04);box-shadow:0 0 0 8px rgba(12,90,158,0)}}
@@ -329,7 +332,7 @@ table.summary.oneLine td{white-space:nowrap}
 /* nota 108: la testata dell'analisi è un flex: il pulsante «Torna indietro» prende il
    suo spazio e NON copre più il sottotitolo (prima era assoluto e lo copriva). */
 .v6-analisi-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-right:0 !important}
-.v6-analisi-head .btn-back-top{position:static;margin:0;flex:0 0 auto}
+.v6-analisi-head .btn-back-top{position:static;margin:0 0 0 auto;flex:0 0 auto}
 </style>
 <style>
 /* offerte su UNA colonna (v4.3): card sempre allineate, niente più sfalsamento
@@ -3528,11 +3531,20 @@ function analisiCompletaBrowser(parti){
      senza gas il risparmio e' solo luce (prima qui nasceva un gas finto senza prezzo → NaN) */
   if(!gas && vuolGas && !gasSporca && (parti || []).some(p => p.tipo === 'gas')) gas = stimaMediaMateria('gas');
   /* RISPOSTA DEL CLIENTE (chiesta prima della lettura): completa con la stima
-     media SOLO le materie che non abbiamo letto — i dati della bolletta vincono */
+     media SOLO se non abbiamo letto NULLA (bolletta scansionata/illeggibile).
+     nota 223: se almeno una materia è stata letta, l'altra NON si inventa —
+     chi carica solo il gas non deve vedersi una luce stimata a 2.700 kWh. */
   if(state.__materieOk){
     const u = state.utenza || 'entrambi';
-    if((u === 'luce' || u === 'entrambi') && !luce) luce = stimaMediaMateria('luce');
-    if((u === 'gas' || u === 'entrambi') && !gas) gas = stimaMediaMateria('gas');
+    state.__utenzaVoluta = u;
+    state.__materiaMancante = '';
+    if(!luce && !gas){
+      if(u === 'luce' || u === 'entrambi') luce = stimaMediaMateria('luce');
+      if(u === 'gas' || u === 'entrambi') gas = stimaMediaMateria('gas');
+    } else {
+      const manca = !luce ? 'luce' : (!gas ? 'gas' : '');
+      if(manca && (u === 'entrambi' || u === manca)) state.__materiaMancante = manca;
+    }
   }
   /* nota 153: bolletta LEGGIBILE ma senza i consumi (il PDF riporta solo i prezzi o gli
      importi). Con consumo 0 il risparmio di ogni offerta vale 0 e la pagina offerte resta
@@ -3608,7 +3620,9 @@ function analisiCompletaBrowser(parti){
     gestore_attuale: gestoriAttuali[0] || '',
     gestori_materia: { luce: luce && luce.gestore || '', gas: gas && gas.gestore || '' },
     motivo_nc: motivoNC,
-    indicativo: consumiMedi,
+    /* nota 223: «indicativo» = qualcosa è stato STIMATO, non letto:
+       consumi medi (prezzo letto) oppure materia interamente stimata (scan). */
+    indicativo: !!(consumiMedi || (luce && luce.stima_medi) || (gas && gas.stima_medi)),
     consumi_stimati: { luce: !!(luce && luce.consumo_anno), gas: !!(gas && gas.consumo_anno) },
     migliore: (stime.length > 0 && stime[0].totale_max > 0) ? stime[0] : null
   };
@@ -4945,6 +4959,63 @@ function boxPrezzoNonLetto(l, g){
 /* nota 115 (v7.0): nella stima senza bollette i campi stanno in una card COMPATTA
    subito dopo la prima offerta: il cliente vede il risparmio, corregge i suoi
    numeri lì e la stima si rifà, senza scendere in fondo alla pagina. */
+/* nota 221: il cliente ha allegato una bolletta che il portale non è riuscito a
+   leggere: con un click la mandiamo all'ufficio (allegata così com'è), senza che
+   debba scaricarla e riattaccarla a mano in una email.
+   nota 222: per richiamarlo ci servono email e cellulare; nome e cognome li
+   leggiamo dalla bolletta, quindi non li chiediamo. */
+async function inviaBollettaUfficio(btn){
+  const err = document.getElementById('bolMailErr');
+  const dire = h => { if(err) err.innerHTML = h; };
+  const files = ([]).concat((state.files || {}).luce || [], (state.files || {}).gas || []);
+  if(!files.length){
+    dire('<div class="alert error" style="margin-top:8px">Non trovo più il file allegato: ricaricalo e riprova.</div>');
+    return;
+  }
+  const it = (state.ordine && state.ordine.intestatario) || {};
+  const dt = state.dati || {};
+  const campo = id => { const el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; };
+  const emailValida = s => /^[A-Za-z0-9.+\-_]+@[A-Za-z0-9\-.]{2,}\.[A-Za-z]{2,}$/.test(s);
+  const telOk = s => String(s).replace(/\D/g, '').length >= 9;
+  const em = campo('bolEmail') || it.email || dt.email || '';
+  const tel = campo('bolTel') || it.telefono || dt.cell || '';
+  const inStile = 'width:100%;box-sizing:border-box;margin-top:6px;padding:8px 10px;border:1px solid #b9d5f2;border-radius:8px;font:inherit;font-size:.86rem';
+  const form = (msg) => dire(
+      (msg ? '<div class="alert error" style="margin-top:8px">' + msg + '</div>' : '')
+    + '<div style="margin-top:8px;text-align:left;background:#fff;border:1px solid #b9d5f2;border-radius:9px;padding:9px 11px">'
+    +   '<div style="font-size:.79rem;font-weight:700;color:#0b3f6e;line-height:1.35">Per richiamarti ci servono <b>la tua email</b> e <b>il tuo cellulare</b>: nome e indirizzo li leggiamo dalla bolletta.</div>'
+    +   '<input id="bolEmail" type="email" inputmode="email" autocomplete="email" placeholder="la tua email" value="' + escapeHtml(em) + '" style="' + inStile + '">'
+    +   '<input id="bolTel" type="tel" inputmode="tel" autocomplete="tel" placeholder="il tuo cellulare (es. 333 1234567)" value="' + escapeHtml(tel) + '" style="' + inStile + '">'
+    +   '<button class="btn btn-primary" style="margin-top:8px;width:100%;padding:10px 16px;font-size:.9rem;font-weight:800" onclick="inviaBollettaUfficio(this)">📧 Invia la bolletta</button>'
+    + '</div>');
+  if(!emailValida(em)) return form(em ? 'Email non valida: controllala e riprova.' : '');
+  if(!telOk(tel)) return form(tel ? 'Cellulare non valido: scrivi almeno 9 cifre.' : '');
+  state.dati = Object.assign({}, dt, { email: em, cell: tel });
+  dire('<div class="alert info" style="margin-top:8px">Invio la bolletta all\'ufficio…</div>');
+  if(btn) btn.disabled = true;
+  try{
+    const corpo = [
+      'Il cliente ha caricato una bolletta che il portale non è riuscito a leggere.',
+      'Il file è in allegato, così com\'è: la leggiamo noi e lo ricontattiamo.',
+      '',
+      'Email: ' + em,
+      'Cellulare: ' + tel,
+      'Fornitura scelta: ' + (state.utenza || 'entrambi'),
+      'File: ' + files.map(f => f.name).join(', '),
+      '',
+      'Nome e cognome: si leggono dalla bolletta allegata.'
+    ].join('\n');
+    const tipo = /^image\//i.test(files[0].type || '') ? 'foto' : 'PDF';
+    const ok = await inviaViaGoogle('Bolletta da leggere dal cliente (' + tipo + ')', corpo, null, { tipo: 'richiesta_attivazione' });
+    dire(ok
+      ? '<div class="alert info" style="margin-top:8px">✅ Bolletta inviata: la leggiamo noi e ti ricontattiamo su <b>' + escapeHtml(tel) + '</b>.</div>'
+      : '<div class="alert error" style="margin-top:8px">Invio non riuscito: riprova o chiamaci al ' + TEL_CONSULENTE + '.</div>');
+  }catch(e){
+    dire('<div class="alert error" style="margin-top:8px">Invio non riuscito: riprova o chiamaci al ' + TEL_CONSULENTE + '.</div>');
+  }finally{
+    if(btn) btn.disabled = false;
+  }
+}
 function datiStimaCompatta(){
   const a = state.analisi || {};
   const l = a.luce || {}, g = a.gas || {};
@@ -4977,17 +5048,32 @@ function datiStimaCompatta(){
     + '<details style="margin-top:9px;font-size:.74rem"><summary style="cursor:pointer;color:#0c5a9e">📄 Dove trovo questi due numeri?</summary>'
     +   materie.map(m => '<div style="margin-top:5px;text-align:left">' + hintRigaPrezzo(m) + esempioRigaPrezzo(m) + '</div>').join('')
     + '</details>'
-    /* nota 213: questo invito compare SOLO se il cliente non ha ancora caricato
-       bollette; se le ha già caricate resta un link sobrio per aggiornarle. */
+    /* nota 213: se NON ci sono bollette caricate invitiamo a caricarle (pulsante pieno).
+       nota 220: se UNA bolletta è già stata caricata ma la stima è ancora indicativa
+       significa che non siamo riusciti a leggerla: niente link timido, ma un avviso
+       chiaro con il pulsante per riprovare. */
     + (haFile
-        ? '<div style="margin-top:10px;text-align:center"><button class="btn-link" style="font-weight:700;font-size:.84rem" onclick="go(\'upload\')">📄 Carica altre bollette o aggiornale</button></div>'
+        ? '<div style="margin-top:12px;padding:10px 12px;background:#fff7e6;border:1.5px solid #d97706;border-radius:10px;text-align:center">'
+          + '<div style="font-size:.82rem;font-weight:700;color:#7a4a00;line-height:1.35;margin-bottom:8px">⚠️ La bolletta che hai caricato non siamo riusciti a leggerla: i numeri qui sopra restano una <b>stima</b>. Se li trovi in bolletta puoi <b>modificarli tu</b> qui sopra e avere una stima precisa.</div>'
+          + '<button class="btn btn-primary" style="display:inline-block;width:auto;padding:11px 20px;font-size:.92rem;font-weight:800;box-shadow:0 6px 14px rgba(12,90,158,.20)" onclick="go(\'upload\')">📄 Ricarica la bolletta</button>'
+          + '<div style="margin-top:6px;font-size:.71rem;color:#7a4a00;line-height:1.3">Se preferisci, inviaci la bolletta via email dal pulsante qui sotto: la leggiamo noi.</div>'
+          + '</div>'
         : '<div style="margin-top:12px;text-align:center">'
           + '<div style="font-size:.88rem;font-weight:800;color:#0c5a9e;margin-bottom:7px">Non hai ancora caricato la bolletta?</div>'
           + '<button class="btn btn-primary" style="display:inline-block;width:auto;padding:13px 22px;font-size:1rem;font-weight:800;box-shadow:0 8px 18px rgba(12,90,158,.22)" onclick="go(\'upload\')">📄 Carica le bollette per l\'analisi automatica approfondita</button>'
           + '<div style="margin-top:6px;font-size:.72rem;color:var(--muted);line-height:1.3">Meglio ancora: carichi l\'ultima bolletta e i dati li leggiamo noi.</div>'
           + '</div>')
-    /* nota 210: il consulente si può chiamare già qui, senza arrivare in fondo alla pagina. */
-    + '<div style="margin-top:10px;padding:8px 10px;background:#f4f9ff;border:1.5px solid #b9d5f2;border-radius:10px;font-size:.78rem;color:#0b3f6e;line-height:1.35">Non hai la bolletta o hai un dubbio? Chiamami pure: <b style="font-size:1rem;white-space:nowrap">📞 ' + TEL_CONSULENTE + '</b></div>'
+    /* nota 210: il consulente si può chiamare già qui, senza arrivare in fondo alla pagina.
+       nota 221: se la bolletta c'è ma non è leggibile, accanto al numero c'è il pulsante
+       che ce la manda via email (allega il file già caricato). */
+    + '<div style="margin-top:10px;padding:8px 10px;background:#f4f9ff;border:1.5px solid #b9d5f2;border-radius:10px;font-size:.78rem;color:#0b3f6e;line-height:1.35">'
+    +   (haFile
+        ? '<div>Non riusciamo a leggerla? <b>Inviacela tu</b>: la apriamo noi e ti richiamiamo.</div>'
+          + '<button class="btn btn-primary" style="display:inline-block;width:auto;margin-top:7px;padding:9px 16px;font-size:.84rem;font-weight:800" onclick="inviaBollettaUfficio(this)">📧 Invia la bolletta via email</button>'
+          + '<div style="margin-top:8px">…oppure chiamami: <b style="font-size:1rem;white-space:nowrap">📞 ' + TEL_CONSULENTE + '</b></div>'
+        : 'Non hai la bolletta o hai un dubbio? Chiamami pure: <b style="font-size:1rem;white-space:nowrap">📞 ' + TEL_CONSULENTE + '</b>')
+    +   '<div id="bolMailErr"></div>'
+    + '</div>'
     + '</div>';
 }
 /* nota 115: la card completa dei dati (bolletta letta, aziende) resta in fondo */
@@ -5150,6 +5236,25 @@ function rispStr(min, max){
    risparmio. La testata (titolo, Torna indietro, avviso "stima preliminare")
    resta in cima; i pannelli con consumi/prezzi, il Ricalcola e l'invito a
    caricare la bolletta scendono SOTTO le card (stimaDettagli). */
+/* nota 223: il cliente che ha scelto «Luce e Gas» e ha caricato UNA sola bolletta
+   non deve vedersi la materia mancante inventata: gli chiediamo la bolletta che manca
+   (o di continuare con la sola materia letta). */
+function invitoMateriaMancante(){
+  const a = state.analisi || {};
+  const haL = !!a.luce, haG = !!a.gas;
+  if(haL === haG) return '';
+  if((state.__utenzaVoluta || state.utenza) !== 'entrambi') return '';
+  const manca = haL ? 'gas' : 'luce';
+  const letta = haL ? 'luce' : 'gas';
+  const nome = manca === 'luce' ? 'luce' : 'gas';
+  return '<div class="alert info" style="margin-top:10px;text-align:center">'
+    + '<div style="font-size:.9rem;font-weight:800">📄 Abbiamo letto solo la bolletta del ' + letta + '</div>'
+    + '<div style="margin-top:5px;font-size:.84rem;line-height:1.35">Per confrontare anche ' + nome
+    + ' ci serve la sua bolletta: senza, <b>non inventiamo</b> consumi né prezzi.</div>'
+    + '<div style="margin-top:9px"><button class="btn btn-primary" style="display:inline-block;width:auto;padding:10px 18px;font-size:.9rem;font-weight:800" onclick="go(\'upload\')">📄 Carica la bolletta ' + nome + '</button></div>'
+    + '<div style="margin-top:6px;font-size:.75rem;color:var(--muted)">Oppure continua solo con ' + (manca === 'luce' ? 'il gas' : 'la luce') + ': le offerte qui sotto sono già calcolate.</div>'
+    + '</div>';
+}
 function stimaTestata(){
   const a = state.analisi || {};
   const ind = a.indicativo ? (a.cliente || 'privato') : '';
@@ -5159,13 +5264,14 @@ function stimaTestata(){
       ? 'Stima preliminare sui consumi medi di una famiglia: con la tua bolletta vera la stima si aggiusta da sola.'
       : 'Calcolata sui dati della tua bolletta e sulle condizioni in essere dei gestori. Si conferma prima della firma.';
   return `
-    <div class="v6-analisi-head" style="position:relative;padding-right:150px">
+    <div class="v6-analisi-head" style="position:relative">
     <h1 class="title v6-solo-pc">La tua analisi preliminare</h1>
     ${(state.storia && state.storia.length) ? '<button class="btn-back-top" onclick="goBack()">← Torna indietro</button>' : ''}
   </div>
     ${(ind && ind !== 'azienda')
       ? `<div class="stima-avviso">📊 <b>Stima preliminare</b> sui consumi medi di una famiglia: con la tua bolletta vera la stima si aggiusta da sola.</div>`
       : `<p class="sub">${subTxt}</p>`}
+    ${invitoMateriaMancante()}
   `;
 }
 function stimaDettagli(){
@@ -5778,7 +5884,7 @@ ${list.map((o,ix)=>{
         && (cEff === '' ? normGest(state.ordine.gest) === normGest(gEff) : String(state.ordine.cte || '') === cEff);
       return `
     ${best ? '<div style="margin:18px 0 8px;text-align:center"><span class="badge badge-migliore" style="background:var(--success);color:var(--primary-ink);font-weight:800;box-shadow:0 6px 14px rgba(13,122,63,.18)">🏆 La migliore per te in questo momento</span></div>' : ''}
-    ${ix === 1 ? '<h2 class="title" style="margin:26px 0 10px;font-size:clamp(.62rem,3.45vw,1.05rem);line-height:1.25;white-space:nowrap;text-wrap:nowrap;letter-spacing:-.02em">Ecco altre offerte che abbiamo per farti risparmiare</h2>' : ''}
+    ${ix === 1 ? '<h2 class="title" style="margin:26px 0 10px;text-align:center;font-size:clamp(.72rem,3.9vw,1.15rem);line-height:1.25;white-space:nowrap;text-wrap:nowrap;letter-spacing:-.02em">Altre offerte per farti risparmiare</h2>' : ''}
     <div class="offer c-${(o.luce && o.gas) ? 'entrami' : (o.gas ? 'gas' : 'luce')}"${(best || sel) ? ' style="border:2px solid var(--primary);background:var(--primary-100)"' : ''}>
       <div class="head">
         <div class="name"${best ? ' style="font-size:1.2rem"' : ''}>${o.gestore}</div>
@@ -6291,12 +6397,12 @@ function vOffertaDettaglio(){
     : '';
   return `
   <div class="anim card">
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px">
       <div>
         <h1 class="title" style="margin-bottom:2px">${o.gestore}</h1>
         <div style="color:var(--muted);font-size:.72rem;line-height:1.25">${nomeL && nomeG && nomeL !== nomeG ? 'CTE luce: ' + nomeL + ' — CTE gas: ' + nomeG : ('CTE: ' + (nomeL || nomeG || o.nomeCte || '—'))}</div>
       </div>
-      <button class="btn-link" onclick="go('offerte-view')">← tutte le offerte</button>
+      <button class="btn-back-inline" style="margin-left:auto" onclick="(state.storia && state.storia.length) ? goBack() : go('offerte-view')">← Torna indietro</button>
     </div>
     ${fuoriF ? `<div style="margin-top:12px;background:#fff7e6;border:1.5px solid #d97706;border-radius:10px;padding:12px 14px">🔒 <b>Non per la tua fornitura</b> (${fuoriF === 'potenza' ? 'potenza' : 'consumo'} fuori fascia): i dati del tuo contatore non rientrano nei requisiti, quindi questa offerta non si può attivare. Restano valide le card compatibili.</div>` : ''}
 
