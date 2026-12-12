@@ -449,8 +449,12 @@ table.summary.oneLine td{white-space:normal}
 /* nota 218: «🏆 La migliore per te in questo momento» su una riga anche a 320 px */
 .badge-migliore{white-space:nowrap;max-width:100%;font-size:clamp(.68rem,3.95vw,1.02rem) !important;padding:7px 14px !important;letter-spacing:-.02em}
 /* nota 216: il badge del vincolo deve stare su UNA riga anche su cellulare:
-   font che si rimpicciolisce con la larghezza (niente a-capo, niente puntini). */
-.offer .badge-vincolo{white-space:nowrap;max-width:100%;font-size:clamp(.5rem,2.45vw,.78rem);letter-spacing:-.01em}
+   font che si rimpicciolisce con la larghezza (niente a-capo, niente puntini).
+   nota 224: con la frase «Prezzo garantito per N mesi · Penale se esci prima
+   della scadenza» serve un po' più di spazio: corpo minimo più basso e, sotto
+   700px, padding orizzontale ridotto. */
+.offer .badge-vincolo{white-space:nowrap;max-width:100%;font-size:clamp(.44rem,2.05vw,.78rem);letter-spacing:-.01em}
+@media(max-width:700px){.offer .badge-vincolo{padding:4px 6px !important}}
 .offer .specs>div{background:#f7fafd;border:1px solid #e3ebf5}
 .offer .specs>div b{font-size:1.05rem}
 @media(max-width:700px){.offer{padding:13px 14px}.offer .head .name{font-size:1.3rem !important}}
@@ -839,17 +843,17 @@ function vHome(){
   <div class="anim v6-home" style="text-align:center;padding:36px 0">
     <div class="v6-hero-icon" style="font-size:4.2rem;margin-bottom:14px;letter-spacing:.15em">⚡<span style="font-size:.72em">🔥</span></div>
     <h1 class="title">In 3 click scopri quanto<span class="solo-cell"> puoi risparmiare su Luce e Gas</span></h1>
-    <p class="sub">Gratis, senza impegno — e con un consulente vero<span class="solo-cell"> se vuoi un parere in più.</span></p>
+    <p class="sub">Gratis, senza impegno — e con un consulente vero se vuoi un parere in più.</p>
     <div class="card" style="text-align:left">
       <button class="btn btn-primary" style="padding:18px 20px;font-size:1.32rem;font-weight:800" onclick="clearSession(); go('test')">Inizia ora</button>
     </div>
     <a class="reviews" href="${REVIEWS_URL}" target="_blank" rel="noopener">
       <span class="stars">★★★★★</span>
-      <span><strong>PagoTroppo by DDM Soluzioni</strong> — leggi le recensioni dei nostri clienti su Google</span>
+      <span style="line-height:1.3;min-width:0"><strong style="font-size:1.05rem;font-weight:800">PagoTroppo</strong><br><span style="font-size:.8rem;color:var(--muted)">by DDM Soluzioni</span><br><span style="font-size:clamp(.64rem,2.7vw,.8rem);color:var(--muted)">Guarda le recensioni dei nostri clienti</span></span>
       <span class="arr">→</span>
     </a>
     <div style="margin-top:18px">
-      <button class="btn btn-primary" style="width:100%;padding:16px;font-size:1.05rem" onclick="go('invita')">🎁 Invita un amico — 20 € di bonus</button>
+      <button class="btn btn-primary" style="width:100%;padding:16px;font-size:1.05rem;line-height:1.3" onclick="go('invita')">🎁 Invita un amico<br>20 € di bonus</button>
       <div class="hint" style="margin-top:6px">Già cliente? Condividi PagoTroppo con chi vuoi: per ogni amico che diventa cliente ricevi 20 € di bonus Amazon (fino a 500 €). Crea il tuo link personale qui, senza rifare l'analisi.</div>
     </div>
       
@@ -1042,20 +1046,20 @@ function badgeVincolo(v){
   v = v || {};
   const mes = v.mesi || 0, gar = v.garanzia_mesi || 0, fino = v.fino || '';
   if(mes && fino){
-    return '<span class="badge badge-vincolo" style="background:#fff4e0;color:#8a5a00" title="il prezzo resta invariato fino alla data indicata; uscendo prima può applicarsi una penale">⏳ vincolo fino al '
-      + String(fino).split('-').reverse().join('/') + (gar ? ' · prezzo garantito' : '') + (v.penale ? ' · penale se esci' : '') + '</span>';
+    return '<span class="badge badge-vincolo" style="background:#fff4e0;color:#8a5a00" title="il prezzo resta invariato fino alla data indicata; uscendo prima può applicarsi una penale">⏳ Prezzo garantito al '
+      + String(fino).split('-').reverse().join('/') + (v.penale ? ' · Penale se esci prima della scadenza' : '') + '</span>';
   }
   if(mes){
     return '<span class="badge badge-vincolo" style="background:#fff4e0;color:#8a5a00" title="cedendo prima della scadenza del vincolo può applicarsi un onere di recesso anticipato' + (v.penale_eur ? (penaleAlMese({ vincolo: v }) ? ' fino a ' + eurP(v.penale_eur) + ' per ogni mese residuo' : ' fino a ' + eurP(v.penale_eur)) : ' (il consulente ti dice l\'importo)') + '; a fronte del vincolo il gestore mantiene le condizioni economiche'
-      + (gar ? ' garantite per ' + gar + ' mesi' : '') + '">⏳ vincolo ' + mes + ' mesi'
-      + (gar ? ' · prezzo garantito' : '') + (v.penale ? ' · penale se esci' : '') + '</span>';
+      + (gar ? ' garantite per ' + gar + ' mesi' : '') + '">' + (gar ? '⏳ Prezzo garantito per ' + mes + ' mesi' : '⏳ Vincolo ' + mes + ' mesi')
+      + (v.penale ? ' · Penale se esci prima della scadenza' : '') + '</span>';
   }
   /* nota 146v6.3d: molte CTE a prezzo fisso (es. Eni/Plenitude TREND) hanno
      garanzia_mesi valorizzato ma mesi=0: senza questo ramo non compariva
      nessun badge "prezzo fisso N mesi" (segnalazione 29/11). */
   if(!mes && gar){
-    return '<span class="badge badge-vincolo" style="background:#fff4e0;color:#8a5a00" title="prezzo fisso per ' + gar + ' mesi">⏳ prezzo fisso ' + gar + ' mesi'
-      + (v.penale ? ' · penale se esci' : '') + '</span>';
+    return '<span class="badge badge-vincolo" style="background:#fff4e0;color:#8a5a00" title="prezzo fisso per ' + gar + ' mesi">⏳ Prezzo garantito per ' + gar + ' mesi'
+      + (v.penale ? ' · Penale se esci prima della scadenza' : '') + '</span>';
   }
   /* la garanzia di prezzo NON è un vincolo per il cliente: info in dettaglio, nessun badge */
   return '';
