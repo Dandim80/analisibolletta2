@@ -443,6 +443,8 @@ table.summary.oneLine td{white-space:normal}
 .offer .head{gap:10px;align-items:center}
 .offer .head .name{font-size:1.5rem !important;letter-spacing:-.02em}
 .offer .badge{border-radius:999px;padding:5px 12px !important;font-weight:800}
+/* nota 218: «🏆 La migliore per te in questo momento» su una riga anche a 320 px */
+.badge-migliore{white-space:nowrap;max-width:100%;font-size:clamp(.68rem,3.95vw,1.02rem) !important;padding:7px 14px !important;letter-spacing:-.02em}
 /* nota 216: il badge del vincolo deve stare su UNA riga anche su cellulare:
    font che si rimpicciolisce con la larghezza (niente a-capo, niente puntini). */
 .offer .badge-vincolo{white-space:nowrap;max-width:100%;font-size:clamp(.5rem,2.45vw,.78rem);letter-spacing:-.01em}
@@ -5775,7 +5777,7 @@ ${list.map((o,ix)=>{
       const inCorso = sel && state.ordine && state.ordine.avviato
         && (cEff === '' ? normGest(state.ordine.gest) === normGest(gEff) : String(state.ordine.cte || '') === cEff);
       return `
-    ${best ? '<div style="margin:18px 0 8px;text-align:center"><span class="badge" style="background:var(--success);color:var(--primary-ink);font-size:1.02rem;padding:8px 18px;font-weight:800;box-shadow:0 6px 14px rgba(13,122,63,.18)">🏆 La migliore in questo momento</span></div>' : ''}
+    ${best ? '<div style="margin:18px 0 8px;text-align:center"><span class="badge badge-migliore" style="background:var(--success);color:var(--primary-ink);font-weight:800;box-shadow:0 6px 14px rgba(13,122,63,.18)">🏆 La migliore per te in questo momento</span></div>' : ''}
     ${ix === 1 ? '<h2 class="title" style="margin:26px 0 10px;font-size:clamp(.62rem,3.45vw,1.05rem);line-height:1.25;white-space:nowrap;text-wrap:nowrap;letter-spacing:-.02em">Ecco altre offerte che abbiamo per farti risparmiare</h2>' : ''}
     <div class="offer c-${(o.luce && o.gas) ? 'entrami' : (o.gas ? 'gas' : 'luce')}"${(best || sel) ? ' style="border:2px solid var(--primary);background:var(--primary-100)"' : ''}>
       <div class="head">
