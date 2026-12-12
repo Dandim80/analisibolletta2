@@ -5081,10 +5081,12 @@ function datiStimaCompatta(){
     + '</div>';
 }
 /* nota 115: la card completa dei dati (bolletta letta, aziende) resta in fondo */
-function datiStimaCard(){
+function datiStimaCard(dentro){
+  /* nota 225: la card dei dati può stare subito dopo la prima offerta (dentro = true)
+     oppure in fondo alla pagina (aziende, o quando non c'è ancora un'analisi). */
   const a = state.analisi || {};
   const l = a.luce || {}, g = a.gas || {};
-  return `<div class="anim card" id="dati-stima" style="margin-top:18px">
+  return `<div class="anim card" id="dati-stima" style="margin:${dentro ? '14px 0' : '18px 0 0'}">
     <h2 class="title" style="font-size:clamp(.95rem,4vw,1.35rem);margin-bottom:2px">I tuoi dati: correggili e rifai la stima</h2>
     <p class="sub" style="margin-top:0">Qui puoi cambiare consumi e prezzo, oppure caricare la bolletta: la stima si aggiorna e le offerte si riordinano.</p>
     ${stimaDettagli()}
@@ -5282,6 +5284,9 @@ function stimaDettagli(){
   const a = state.analisi || {};
   const l = a.luce || {}, g = a.gas || {};
   const ind = a.indicativo ? (a.cliente || 'privato') : '';
+  /* nota 225: i dati letti dalla bolletta sono modificabili come quelli stimati:
+     il titolo dice «correggili», quindi i campi devono essere veri input. */
+  const edit = !!(state.cliente !== 'azienda' && (l.consumo_anno || l.prezzo_attuale_kwh || g.consumo_anno || g.prezzo_attuale_smc));
   /* nota 129: se il gas c'è ma nessuna offerta conviene, lo diciamo (prima spariva e basta) */
   const gasNessuna = !!(g.consumo_anno) && !(typeof offerteCompatibili === 'function' && offerteCompatibili().list.some(function(o){ return o.gas && risparmioOfferta(o).gmax_imp > 0; }));
   return `
@@ -5292,8 +5297,8 @@ function stimaDettagli(){
       ${l.consumo_anno ? `<div class="pannello-materia">
         <div class="tit-materia">⚡ LUCE</div>
         <div class="specs" style="grid-template-columns:1fr;gap:8px">
-          ${l.consumo_anno ? `<div>${evTh(l.evidenze, ['kwh_anno', 'kwh'], 'consumo annuo luce')}<b>${(ind && state.cliente !== 'azienda') ? `<input id="ed-cons-luce" inputmode="numeric" value="${l.consumo_anno}" style="width:92px;padding:4px 6px;border:1px solid #cfd8e6;border-radius:6px;text-align:right;font:inherit" oninput="segnalaModifica()"> kWh/anno` : `${mil(l.consumo_anno)} kWh/anno`}</b><br>Consumo annuo${ind === 'azienda' ? '(valori inseriti)' : (ind ? ((state.analisi && state.analisi.consumi_manuali) ? '(i tuoi consumi)' : '(consumi medi)') : ((l.pod_n || 0) > 1 ? '(somma di ' + l.pod_n + ' POD)' : 'dalla bolletta'))}</div>` : ''}
-          ${l.prezzo_attuale_kwh ? `<div>${evTh(l.evidenze, ['attuale_kwh'], 'prezzo luce')}<b>${(ind && state.cliente !== 'azienda') ? `<input id="ed-prz-luce" inputmode="decimal" value="${l.prezzo_attuale_kwh}" style="width:92px;padding:4px 6px;border:1px solid #cfd8e6;border-radius:6px;text-align:right;font:inherit" oninput="segnalaModifica()"> €/kWh` : `${eurP(l.prezzo_attuale_kwh)} → ${eurP(Math.max(0, l.prezzo_attuale_kwh - (l.dispacciamento > 0 && l.dispacciamento < 0.05 ? l.dispacciamento : 0.015)))}/kWh`}</b><br>Spesa vendita${l.ribassato && l.mese_prezzo ? 'aggiornata a ' + meseLungo(l.mese_prezzo) : (l.mese_bolletta ? 'della bolletta di ' + meseLungo(l.mese_bolletta) : 'dalla bolletta')} - poi tolto il dispacciamento ${l.dispacciamento > 0 && l.dispacciamento < 0.05 ? 'reale della bolletta (' + eurP(l.dispacciamento) + ')' : 'forfait (0,015)'}</div>` : ''}
+          ${l.consumo_anno ? `<div>${evTh(l.evidenze, ['kwh_anno', 'kwh'], 'consumo annuo luce')}<b>${(edit) ? `<input id="ed-cons-luce" inputmode="numeric" value="${l.consumo_anno}" style="width:92px;padding:4px 6px;border:1px solid #cfd8e6;border-radius:6px;text-align:right;font:inherit" oninput="segnalaModifica()"> kWh/anno` : `${mil(l.consumo_anno)} kWh/anno`}</b><br>Consumo annuo${ind === 'azienda' ? '(valori inseriti)' : (ind ? ((state.analisi && state.analisi.consumi_manuali) ? '(i tuoi consumi)' : '(consumi medi)') : ((l.pod_n || 0) > 1 ? '(somma di ' + l.pod_n + ' POD)' : 'dalla bolletta'))}</div>` : ''}
+          ${l.prezzo_attuale_kwh ? `<div>${evTh(l.evidenze, ['attuale_kwh'], 'prezzo luce')}<b>${(edit) ? `<input id="ed-prz-luce" inputmode="decimal" value="${l.prezzo_attuale_kwh}" style="width:92px;padding:4px 6px;border:1px solid #cfd8e6;border-radius:6px;text-align:right;font:inherit" oninput="segnalaModifica()"> €/kWh` : `${eurP(l.prezzo_attuale_kwh)} → ${eurP(Math.max(0, l.prezzo_attuale_kwh - (l.dispacciamento > 0 && l.dispacciamento < 0.05 ? l.dispacciamento : 0.015)))}/kWh`}</b><br>Spesa vendita${l.ribassato && l.mese_prezzo ? 'aggiornata a ' + meseLungo(l.mese_prezzo) : (l.mese_bolletta ? 'della bolletta di ' + meseLungo(l.mese_bolletta) : 'dalla bolletta')} - poi tolto il dispacciamento ${l.dispacciamento > 0 && l.dispacciamento < 0.05 ? 'reale della bolletta (' + eurP(l.dispacciamento) + ')' : 'forfait (0,015)'}</div>` : ''}
           ${l.cliente ? `<div><b>${String(l.cliente).replace(/[<>]/g, '')}</b><br>Intestatario</div>` : ''}
           ${l.indirizzo ? `<div><b>${String(l.indirizzo).replace(/[<>]/g, '')}</b><br>Indirizzo di fornitura</div>` : ''}
           ${l.pod ? `<div>${evTh(l.evidenze, ['pod'], 'POD')}<b>${l.pod}</b><br>POD — punto di prelievo${(l.pod_n || 0) > 1 ? ' (primo di ' + l.pod_n + ' contatori)' : ''}</div>` : ''}
@@ -5309,8 +5314,8 @@ function stimaDettagli(){
       ${g.consumo_anno ? `<div class="pannello-materia">
         <div class="tit-materia">🔥 GAS</div>
         <div class="specs" style="grid-template-columns:1fr;gap:8px">
-          ${g.consumo_anno ? `<div>${evTh(g.evidenze, ['smc_anno', 'smc'], 'consumo annuo gas')}<b>${(ind && state.cliente !== 'azienda') ? `<input id="ed-cons-gas" inputmode="numeric" value="${g.consumo_anno}" style="width:92px;padding:4px 6px;border:1px solid #cfd8e6;border-radius:6px;text-align:right;font:inherit" oninput="segnalaModifica()"> Smc/anno` : `${mil(g.consumo_anno)} Smc/anno`}</b><br>Consumo annuo ${ind === 'azienda' ? '(valori inseriti)' : (ind ? ((state.analisi && state.analisi.consumi_manuali) ? '(i tuoi consumi)' : '(consumi medi)') : ((g.pdr_n || 0) > 1 ? '(somma di ' + g.pdr_n + ' PDR)' : 'dalla bolletta'))}</div>` : ''}
-          ${g.prezzo_attuale_smc ? `<div>${evTh(g.evidenze, ['attuale_smc'], 'prezzo gas')}<b>${(ind && state.cliente !== 'azienda') ? `<input id="ed-prz-gas" inputmode="decimal" value="${g.prezzo_attuale_smc}" style="width:92px;padding:4px 6px;border:1px solid #cfd8e6;border-radius:6px;text-align:right;font:inherit" oninput="segnalaModifica()"> €/Smc` : `${eurP(g.prezzo_attuale_smc)}/Smc`}</b><br>Spesa vendita ${g.ribassato && g.mese_prezzo ? 'aggiornata a ' + meseLungo(g.mese_prezzo) : (g.mese_bolletta ? 'della bolletta di ' + meseLungo(g.mese_bolletta) : 'dalla bolletta')} — usata interamente (il gas non ha dispacciamento)</div>` : ''}
+          ${g.consumo_anno ? `<div>${evTh(g.evidenze, ['smc_anno', 'smc'], 'consumo annuo gas')}<b>${(edit) ? `<input id="ed-cons-gas" inputmode="numeric" value="${g.consumo_anno}" style="width:92px;padding:4px 6px;border:1px solid #cfd8e6;border-radius:6px;text-align:right;font:inherit" oninput="segnalaModifica()"> Smc/anno` : `${mil(g.consumo_anno)} Smc/anno`}</b><br>Consumo annuo ${ind === 'azienda' ? '(valori inseriti)' : (ind ? ((state.analisi && state.analisi.consumi_manuali) ? '(i tuoi consumi)' : '(consumi medi)') : ((g.pdr_n || 0) > 1 ? '(somma di ' + g.pdr_n + ' PDR)' : 'dalla bolletta'))}</div>` : ''}
+          ${g.prezzo_attuale_smc ? `<div>${evTh(g.evidenze, ['attuale_smc'], 'prezzo gas')}<b>${(edit) ? `<input id="ed-prz-gas" inputmode="decimal" value="${g.prezzo_attuale_smc}" style="width:92px;padding:4px 6px;border:1px solid #cfd8e6;border-radius:6px;text-align:right;font:inherit" oninput="segnalaModifica()"> €/Smc` : `${eurP(g.prezzo_attuale_smc)}/Smc`}</b><br>Spesa vendita ${g.ribassato && g.mese_prezzo ? 'aggiornata a ' + meseLungo(g.mese_prezzo) : (g.mese_bolletta ? 'della bolletta di ' + meseLungo(g.mese_bolletta) : 'dalla bolletta')} — usata interamente (il gas non ha dispacciamento)</div>` : ''}
           ${g.cliente ? `<div><b>${String(g.cliente).replace(/[<>]/g, '')}</b><br>Intestatario</div>` : ''}
           ${g.indirizzo ? `<div><b>${String(g.indirizzo).replace(/[<>]/g, '')}</b><br>Indirizzo di fornitura</div>` : ''}
           ${g.pdr ? `<div>${evTh(g.evidenze, ['pdr'], 'PDR')}<b>${g.pdr}</b><br>PDR — punto di riconsegna${(g.pdr_n || 0) > 1 ? ' (primo di ' + g.pdr_n + ' contatori)' : ''}</div>` : ''}
@@ -5854,9 +5859,13 @@ function vOfferte(){
     ? ''
     : 'Condizioni correnti dei gestori, in trasparenza. Ti mostro le ' + Math.min(nMostrate, list.length) + ' più convenienti: se vuoi le vedi tutte. Nessuna stima personalizzata: è il lavoro del consulente, in call.';
   const isInt = state.utenza === 'internet';
-  /* nota 116: nella stima senza bollette la card compatta dei dati sta FRA la
-     prima e la seconda offerta (il cliente la vede subito), non in fondo. */
-  const datiInCima = !!(state.cliente === 'privato' && state.analisi && state.analisi.indicativo);
+  /* nota 116: la card compatta dei dati sta FRA la prima e la seconda offerta
+     (il cliente la vede subito), non in fondo.
+     nota 225: vale anche quando la bolletta è stata letta: in quel caso al posto
+     della card compatta si mostra quella completa, che elenca i dati letti
+     (consumi, prezzi, POD/PDR, potenza, intestatario) tutti modificabili. */
+  const datiInCima = !!(state.cliente === 'privato' && state.analisi);
+  const bloccoDati = () => (state.analisi && state.analisi.indicativo) ? datiStimaCompatta() : datiStimaCard(true);
   return `
   ${stepsBar(3)}
   ${stimaTestata()}
@@ -5912,9 +5921,9 @@ ${list.map((o,ix)=>{
       ${(fuoriF && !inCorso) ? '' : (inCorso ? `<button class="btn btn-primary" style="margin-top:12px" onclick="avviaOrdine('${gA}', '${cA}')">▶ Continua la richiesta da dove l'hai lasciata</button>` : `<div style="margin-top:12px;text-align:center"><div style="font-size:.85rem;color:var(--muted);line-height:1.35;margin-bottom:7px">👀 Guarda prezzi, vincoli e come funziona: dalla scheda puoi <b>aderire all'offerta</b>.</div><button class="btn btn-primary" style="font-size:1.02rem;font-weight:800;padding:13px 18px" onclick="apriSchedaOfferta(${ix})">📄 Vedi i dettagli e aderisci</button></div>`)}
 
 
-    </div>${(ix === 0 && datiInCima) ? datiStimaCompatta() : ''}`; }).join('')}
+    </div>${(ix === 0 && datiInCima) ? bloccoDati() : ''}`; }).join('')}
     </div>
-    ${(!list.length && datiInCima) ? datiStimaCompatta() : ''}
+    ${(!list.length && datiInCima) ? bloccoDati() : ''}
 
     ${!state.mostraTutte && orderedAll.length > list.length ? `<button class="btn btn-primary" style="margin-top:14px" onclick="state.mostraTutte = true; render('offerte-view')">Mostra tutte le ${orderedAll.length} offerte in vigore</button>` : ''}
 
