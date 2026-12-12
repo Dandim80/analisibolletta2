@@ -5090,7 +5090,11 @@ function datiStimaCard(dentro){
     <h2 class="title" style="font-size:clamp(.95rem,4vw,1.35rem);margin-bottom:2px">I tuoi dati: correggili e rifai la stima</h2>
     <p class="sub" style="margin-top:0">Qui puoi cambiare consumi e prezzo, oppure caricare la bolletta: la stima si aggiorna e le offerte si riordinano.</p>
     ${stimaDettagli()}
-    ${(state.cliente === 'privato' && a.indicativo) ? boxPrezzoNonLetto(l, g) : ''}
+    ${state.cliente === 'privato' ? (a.indicativo ? boxPrezzoNonLetto(l, g) : `<div id="pnlBox" style="margin-top:10px;text-align:center">
+      <div id="pcmErr"></div>
+      <button id="btnRicalcola" class="btn btn-primary" style="display:inline-block;width:auto;padding:8px 24px;font-size:.9rem;font-weight:800" onclick="ricalcolaTutto()">Ricalcola</button>
+      <div style="margin-top:6px;font-size:.72rem;color:var(--muted)">Cambi un dato? Premi Ricalcola: la stima e le offerte si riordinano.</div>
+    </div>`) : ''}
     ${state.cliente === 'privato' ? ((!state.analisi || a.indicativo)
       ? `<div class="alert info" style="margin-top:10px">
       <div style="white-space:nowrap;overflow:hidden;font-size:min(1.5vw,.88rem);line-height:1.3;letter-spacing:-.01em">📄 <b>Vuoi analizzare direttamente la tua bolletta?</b> Caricala cliccando qui: cerchiamo di leggerla automaticamente e ricalcoliamo il risparmio.</div>
