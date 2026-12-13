@@ -189,6 +189,11 @@ label.fl{display:block;font-weight:600;font-size:.9rem;margin-bottom:6px;align-s
 .btn-primary:hover{background:var(--primary-600)}
 .btn-primary:disabled{opacity:.5;cursor:not-allowed}
 .btn-ghost{background:transparent;color:var(--primary);border:1.5px solid rgba(16,54,95,.45)}
+/* nota 240: i due pulsanti del passo "Hai la bolletta?" devono avere la stessa
+   geometria su qualsiasi telefono: stessa larghezza, stessa altezza fissa,
+   testo centrato (su due righe se serve) con corpo che si adatta allo schermo.
+   Cosi' restano simmetrici anche quando uno dei due va a capo e l'altro no. */
+.btn.btn-parita{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;height:72px;padding:8px 12px;border-radius:12px;text-align:center;font-size:clamp(.78rem,3.1vw,.98rem);line-height:1.2;font-weight:800;letter-spacing:-.01em;white-space:normal}
 .btn-ghost:hover{background:var(--primary-100)}
 .btn-lead{background:var(--success);color:#fff}
 .btn-lead:hover{background:#12743c}
@@ -254,6 +259,20 @@ label.fl{display:block;font-weight:600;font-size:.9rem;margin-bottom:6px;align-s
 .offer{border:1px solid var(--border);border-radius:12px;padding:20px;margin-bottom:14px;background:#fff;transition:.2s}
 .offer:hover{border-color:#b7c6da;box-shadow:0 4px 16px rgba(16,40,80,.08)}
 .offer .head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+/* nota 245: nome del fornitore e badge «Solo con addebito diretto bancario» sulla
+   stessa riga. Se un nome lungo non lascia spazio, il badge va a capo ma resta
+   appiccicato al nome (a sinistra), non scaricato a destra come succedeva. */
+/* nota 255: badge a DESTRA sulla stessa riga del nome, con carattere più grande.
+   Il nome può accorciarsi con «…» (min-width:0 + ellipsis) ma il badge resta
+   intero: la riga non va mai a capo (flex-wrap:nowrap). */
+.offer .head .nome-riga{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:nowrap;min-width:0;width:100%;flex:1 1 auto}
+.offer .head .nome-riga .name{white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.offer .head .badge-nome{flex:0 0 auto;padding:4px 8px !important;gap:6px}
+@media(max-width:360px){.offer .head .nome-riga .name{font-size:1.18rem !important}}
+/* nota 245b: su schermi stretti il testo completo non ci sta accanto al nome:
+   si usa la forma breve, così il badge resta SEMPRE sulla riga del fornitore. */
+.offer .head .badge-nome .solo-corto{display:none}
+@media(max-width:479px){.offer .head .badge-nome .solo-lungo{display:none}.offer .head .badge-nome .solo-corto{display:inline}}
 .offer .name{font-weight:800;font-size:1.2rem;font-family:var(--font-display);color:var(--primary)}
 .offer .price{font-size:1.25rem;font-weight:800;color:var(--primary-600);white-space:nowrap;font-family:var(--font-display)}
 .offer .specs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0;font-size:.85rem;color:var(--muted)}
@@ -287,6 +306,25 @@ label.fl{display:block;font-weight:600;font-size:.9rem;margin-bottom:6px;align-s
 .phase .body .t{font-weight:700}
 .phase .body .d{font-size:.85rem;color:var(--muted)}
 
+/* nota 249: barra «⚡ Attiva ora» sempre ancorata in fondo allo schermo.
+   Vive in #ctaFissa (fuori dalla card) perché dentro un antenato con
+   transform/animation un position:fixed si aggancia all'antenato e scorre. */
+#ctaFissa{position:fixed;left:0;right:0;bottom:0;z-index:9000;pointer-events:none}
+#ctaFissa .cta-fissa-box{pointer-events:auto;background:var(--card);border-top:1px solid var(--border);box-shadow:0 -8px 16px rgba(16,54,95,.10);padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px))}
+#ctaFissa .cta-fissa-in{max-width:720px;margin:0 auto}
+/* nota 262: il battito precedente (3 s con picco al 7%) era impercettibile.
+   Ora è lo stesso movimento del pulsante «Ricalcola», che si vede bene:
+   ciclo continuo di 1,3 s, alone che parte da .55 e si espande a 10 px,
+   bottone che cresce del 3%. */
+@keyframes ctaPulsa{
+  0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(12,90,158,.55)}
+  50%{transform:scale(1.03);box-shadow:0 0 0 10px rgba(12,90,158,0)}
+}
+#ctaFissa .cta-pulsa{animation:ctaPulsa 1.3s ease-in-out infinite;background:#0c5a9e !important;will-change:transform}
+/* chi ha le animazioni di sistema disattivate non vede il movimento: resta un alone fisso */
+@media(prefers-reduced-motion:reduce){
+  #ctaFissa .cta-pulsa{animation:none;box-shadow:0 0 0 5px rgba(12,90,158,.35)}
+}
 .dock{position:fixed;bottom:0;left:0;right:0;background:rgba(255,255,255,.96);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--border);display:flex;justify-content:center;gap:14px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));z-index:60}
 .dock button{flex:1 1 0;max-width:230px;background:var(--card,#fff);border:1.5px solid var(--border);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:.95rem;color:var(--text);cursor:pointer;padding:12px 14px;border-radius:14px;font-weight:800;box-shadow:0 2px 8px rgba(16,40,80,.08);transition:.15s}
 .dock button .ic{font-size:1.5rem;line-height:1}
@@ -446,15 +484,21 @@ table.summary.oneLine td{white-space:normal}
 .offer .head{gap:10px;align-items:center}
 .offer .head .name{font-size:1.5rem !important;letter-spacing:-.02em}
 .offer .badge{border-radius:999px;padding:5px 12px !important;font-weight:800}
+/* nota 241: il badge del solo-RID deve dire chiaramente «addebito diretto bancario»
+   e restare su una riga anche a 320 px (il testo è più lungo del vecchio «Solo con RID»). */
+.offer .badge-rid{white-space:nowrap;max-width:100%;font-size:clamp(.6rem,3.35vw,.86rem) !important;padding:5px 10px !important;line-height:1.2}
 /* nota 218: «🏆 La migliore per te in questo momento» su una riga anche a 320 px */
 .badge-migliore{white-space:nowrap;max-width:100%;font-size:clamp(.68rem,3.95vw,1.02rem) !important;padding:7px 14px !important;letter-spacing:-.02em}
 /* nota 216: il badge del vincolo deve stare su UNA riga anche su cellulare:
    font che si rimpicciolisce con la larghezza (niente a-capo, niente puntini).
    nota 224: con la frase «Prezzo garantito per N mesi · Penale se esci prima
    della scadenza» serve un po' più di spazio: corpo minimo più basso e, sotto
-   700px, padding orizzontale ridotto. */
-.offer .badge-vincolo{white-space:nowrap;max-width:100%;font-size:clamp(.44rem,2.05vw,.78rem);letter-spacing:-.01em}
-@media(max-width:700px){.offer .badge-vincolo{padding:4px 6px !important}}
+   700px, padding orizzontale ridotto.
+   nota 242: la penale va su una SECONDA riga, così il corpo può essere molto
+   più grande e leggibile (era 6,5px a 320px, ora ~10px). */
+.offer .badge-vincolo{white-space:normal;max-width:100%;font-size:clamp(.64rem,3.6vw,.85rem);letter-spacing:-.01em;line-height:1.22;text-align:left}
+.offer .badge-vincolo .pen-riga{display:block;font-weight:600;font-size:.94em;margin-top:1px}
+@media(max-width:700px){.offer .badge-vincolo{padding:5px 7px !important}}
 .offer .specs>div{background:#f7fafd;border:1px solid #e3ebf5}
 .offer .specs>div b{font-size:1.05rem}
 @media(max-width:700px){.offer{padding:13px 14px}.offer .head .name{font-size:1.3rem !important}}
@@ -518,6 +562,9 @@ table.summary.oneLine td{white-space:normal}
 </script>
 
 <div class="container" id="root"></div>
+<!-- nota 249: contenitore della barra «⚡ Attiva ora». Vive fuori da #root e da ogni
+     card: così un antenato con transform/animation non può rompere il position:fixed. -->
+<div id="ctaFissa"></div>
 
 <div class="dock" id="dock" style="display:none">
   <button data-nav="wizard" onclick="go('home')"><span class="ic">🏠</span>Home</button>
@@ -930,14 +977,14 @@ function vPrivatoBolletta(){
   <div class="anim card">
     <h1 class="title titolo-una-riga">Hai la bolletta a portata di mano?</h1>
     <div style="display:grid;gap:8px;margin-top:14px">
-      <button class="btn btn-primary" style="padding:15px 18px;font-size:1.02rem;font-weight:800" onclick="go('upload')">📄 Carica la bolletta — analisi precisa</button>
+      <button class="btn btn-primary btn-parita" onclick="go('upload')">📄 Carica la bolletta — analisi precisa</button>
     </div>
     <div style="display:flex;align-items:center;gap:10px;margin:20px 0 12px">
       <div style="flex:1;height:1px;background:var(--border)"></div>
       <span style="font-size:.78rem;color:var(--muted);font-weight:700;letter-spacing:.04em">OPPURE</span>
       <div style="flex:1;height:1px;background:var(--border)"></div>
     </div>
-    <button class="btn" style="width:100%;padding:16px 18px;font-size:1.08rem;font-weight:800;background:#eef4fb;color:var(--primary-600);border:2px solid var(--primary);border-radius:12px;box-shadow:0 6px 14px rgba(12,90,158,.14)" onclick="proseguiSenzaBollette()">Prosegui senza bollette — analisi stimata</button>
+    <button class="btn btn-parita" style="background:#eef4fb;color:var(--primary-600);border:2px solid var(--primary);box-shadow:0 6px 14px rgba(12,90,158,.14)" onclick="proseguiSenzaBollette()">Prosegui senza bollette — analisi stimata</button>
     <div style="margin-top:10px;text-align:center"><button class="sc-link-mail" onclick="SCT.apri()">📧 Preferisci continuare dal tuo PC?<br>Clicca qui: ti mandiamo il link del portale via email</button></div>
   </div>`;
 }
@@ -1050,24 +1097,27 @@ function badgeVincolo(v, o){
   if(o && !prezzoFissoLuce(o) && !prezzoFissoGas(o)) return '';
   if(o && !penaleVale(o)) v = Object.assign({}, v, { penale: false });
   const mes = v.mesi || 0, gar = v.garanzia_mesi || 0, fino = v.fino || '';
+  /* nota 242: la penale va su una riga sua (testo più leggibile su cellulare) */
+  const pen = v.penale ? '<span class="pen-riga">Penale se esci prima della scadenza</span>' : '';
   if(mes && fino){
-    return '<span class="badge badge-vincolo" style="background:#fff4e0;color:#8a5a00" title="il prezzo resta invariato fino alla data indicata; uscendo prima può applicarsi una penale">⏳ Prezzo garantito al '
-      + String(fino).split('-').reverse().join('/') + (v.penale ? ' · Penale se esci prima della scadenza' : '') + '</span>';
+    return '<span class="badge badge-vincolo" style="background:#fff4e0;color:#8a5a00" title="prezzo fisso fino alla data indicata; uscendo prima può applicarsi una penale">🔒 Prezzo fisso fino al '
+      + String(fino).split('-').reverse().join('/') + pen + '</span>';
   }
   if(mes){
-    return '<span class="badge badge-vincolo" style="background:#fff4e0;color:#8a5a00" title="cedendo prima della scadenza del vincolo può applicarsi un onere di recesso anticipato' + (v.penale_eur ? (penaleAlMese({ vincolo: v }) ? ' fino a ' + eurP(v.penale_eur) + ' per ogni mese residuo' : ' fino a ' + eurP(v.penale_eur)) : ' (il consulente ti dice l\'importo)') + '; a fronte del vincolo il gestore mantiene le condizioni economiche'
-      + (gar ? ' garantite per ' + gar + ' mesi' : '') + '">' + (gar ? '⏳ Prezzo garantito per ' + mes + ' mesi' : '⏳ Vincolo ' + mes + ' mesi')
-      + (v.penale ? ' · Penale se esci prima della scadenza' : '') + '</span>';
+    return '<span class="badge badge-vincolo" style="background:#fff4e0;color:#8a5a00" title="prezzo fisso per ' + mes + ' mesi' + (v.penale ? '; uscendo prima può applicarsi un onere di recesso' : '') + '">🔒 Prezzo fisso per ' + mes + ' mesi'
+      + pen + '</span>';
   }
   /* nota 146v6.3d: molte CTE a prezzo fisso (es. Eni/Plenitude TREND) hanno
      garanzia_mesi valorizzato ma mesi=0: senza questo ramo non compariva
      nessun badge "prezzo fisso N mesi" (segnalazione 29/11). */
-  if(!mes && gar){
-    return '<span class="badge badge-vincolo" style="background:#fff4e0;color:#8a5a00" title="prezzo fisso per ' + gar + ' mesi">⏳ Prezzo garantito per ' + gar + ' mesi'
-      + (v.penale ? ' · Penale se esci prima della scadenza' : '') + '</span>';
+  if(gar){
+    return '<span class="badge badge-vincolo" style="background:#fff4e0;color:#8a5a00" title="prezzo fisso per ' + gar + ' mesi">🔒 Prezzo fisso per ' + gar + ' mesi'
+      + pen + '</span>';
   }
-  /* la garanzia di prezzo NON è un vincolo per il cliente: info in dettaglio, nessun badge */
-  return '';
+  /* nota 247: alcune CTE a prezzo fisso non dichiarano la durata (es. Est Energy):
+     il prezzo è comunque bloccato, quindi il badge lo dice senza il numero di mesi. */
+  return '<span class="badge badge-vincolo" style="background:#fff4e0;color:#8a5a00" title="prezzo fisso: non cambia per la durata dell\'offerta">🔒 Prezzo fisso'
+    + pen + '</span>';
 }
 // stime di risparmio calcolate NEL BROWSER (stesse formule del watcher):
 // d = { attuale_kwh, kwh_anno, attuale_smc, smc_anno } — le tariffe vengono dalle card censite
@@ -4829,7 +4879,11 @@ function fasciaTag(o){
   if(outP && pot) coda = '<b>Fuori dalla tua potenza (' + (pot % 1 ? String(pot).replace('.', ',') : pot) + ' kW): il consulente valuterà offerte sulla tua fascia.</b>';
   else if((strL || strG) && !outC) coda = '<b>Consumi sopra il limite dichiarato dalla CTE: si può comunque presentare in tolleranza — avvisare il cliente in call.</b>';
   else if(outC) coda = '<b>Oltre il limite con il tuo consumo.</b>';
-  else if(!pot) coda = "Non hai dichiarato la potenza (in bolletta è la \"potenza impegnata\"): la puoi aggiungere nella richiesta.";
+  /* nota 243: se manca la potenza (o è tutto in fascia) non c'è niente da avvisare.
+     Prima compariva «Offerta riservata a … Non hai dichiarato la potenza…»: inutile,
+     la potenza si aggiunge già nella richiesta. Il riquadro resta solo per i casi
+     in cui il cliente è davvero fuori da un limite. */
+  if(!coda) return '';
   return '<div style="font-size:.8rem;color:' + (outP || outC ? '#b23b2e' : 'var(--muted)') + ';margin-top:10px">⚠ Offerta riservata a ' + parti.join(' · ') + '. ' + coda + '</div>';
 }
 
@@ -5742,17 +5796,22 @@ function garanziaCard(o){
     .trim();
   if(mL && mG){
     const txt = (mL === mG)
-      ? 'prezzo fisso per ' + mL + ' mesi su luce e gas.'
-      : 'prezzo fisso per ' + mL + ' mesi sulla luce e ' + mG + ' mesi sul gas.';
+      ? 'per ' + mL + ' mesi su luce e gas.'
+      : 'per ' + mL + ' mesi sulla luce e ' + mG + ' mesi sul gas.';
     return esc(txt);
   }
-  if(mL) return esc('prezzo fisso per ' + mL + ' mesi' + ((o.gas) ? ' sulla sola luce.' : '.'));
-  if(mG) return esc('prezzo fisso per ' + mG + ' mesi' + ((o.luce) ? ' sul solo gas.' : '.'));
+  if(mL) return esc('per ' + mL + ' mesi' + ((o.gas) ? ' sulla sola luce.' : '.'));
+  if(mG) return esc('per ' + mG + ' mesi' + ((o.luce) ? ' sul solo gas.' : '.'));
   /* fallback: note verificate (solo se almeno una materia è a prezzo fisso) */
   if(!fissaL && !fissaG) return '';
   const grezzo = (noteVerificateCard(o).find(x => x.garanzia) || {}).garanzia || '';
-  const txt = esc2(grezzo);
-  return txt ? esc(txt) : '';
+  /* nota 252: il titolo del riquadro dice già «Prezzo fisso», quindi qui si toglie
+     il prefisso per non leggere «Prezzo fisso: prezzo fisso per 24 mesi». */
+  const txt = esc2(grezzo).replace(/^\s*prezzo\s+fisso\s*[:\-]?\s*/i, '');
+  if(txt) return esc(txt);
+  /* nota 247: prezzo fisso senza durata dichiarata (es. Est Energy): il prezzo è
+     comunque bloccato, il riquadro lo dice senza inventare mesi. */
+  return esc("non cambia per la durata dell'offerta.");
 }
 /* nota 229: la penale si mostra solo se la materia a cui si riferisce è a prezzo fisso */
 function penaleVale(o){
@@ -5769,41 +5828,50 @@ function notaVincoloCard(o){
   const v = (o && o.vincolo) || null;
   const ver = noteVerificateCard(o);
   const esc = s => String(s || '').replace(/</g, '&lt;');
-  const righe = [];
-  /* nota 199 (v7.5): la riga «🔒 Prezzo garantito: …» non sta più qui: si mostra
-     in evidenza subito SOPRA il calcolo in breve (garanziaCard). */
-  /* nota 145: testo integrale della clausola penale/oneri di recesso (dal watcher) */
+  const fuori = [];   // sconti: restano sempre visibili
+  const dentro = [];  // penale: dietro il titolo, si apre al click
+  /* nota 244: la penale è un dettaglio che non serve a prima vista.
+     Si mostra SOLO il titolo «⚠️ Penale / oneri di recesso»; al click si apre
+     la clausola breve e la tabella degli importi. */
   const penTesto = String((v && v.penale_testo) || '').trim();
-  if(penTesto && penaleVale(o)){
-    const tipo = ({ una_tantum: 'una tantum', mese: 'al mese', tabella: 'a tabella', formula: 'a formula', da_verificare: 'da verificare' })[(v && v.penale_tipo) || ''] || '';
-    const breve = penTesto.length > 190 ? penTesto.slice(0, 190).replace(/\s+\S*$/, '') + '…' : penTesto;
-    /* nota 194 (v7.5): niente espansione «leggi il testo della CTE»: la penale
-       è già riassunta qui sopra (tipo, ambito, importo). Resta solo la frase breve. */
-    righe.push('⚠️ <b>Penale / oneri di recesso</b>' + (tipo ? ' (' + tipo + ')' : '') + (penaleSoloMateria(o) ? ' <span style="color:#8a5a00">— solo fornitura ' + (penaleSoloMateria(o) === 'luce' ? 'luce' : 'gas') + '</span>' : '') + ' — se esci prima della scadenza: ' + esc(breve));
-  }
-  const sconti = ver.filter(x => x.sconti);
-  if(sconti.length === 1) righe.push('🎁 ' + esc(sconti[0].sconti));
-  else if(sconti.length > 1) righe.push('🎁 Luce — ' + esc(sconti[0].sconti) + '<br>🎁 Gas — ' + esc(sconti[1].sconti));
   if(penaleVale(o)){
+    const tipo = ({ una_tantum: 'una tantum', mese: 'al mese', tabella: 'a tabella', formula: 'a formula', da_verificare: 'da verificare' })[(v && v.penale_tipo) || ''] || '';
+    const amb = penaleSoloMateria(o);
+    const meta = (tipo || '') + (amb ? (tipo ? ' — ' : '') + 'solo fornitura ' + (amb === 'luce' ? 'luce' : 'gas') : '');
+    if(meta) dentro.push('<b style="font-weight:700;color:#8a5a00">' + esc(meta) + '</b>');
+    if(penTesto){
+      const breve = penTesto.length > 190 ? penTesto.slice(0, 190).replace(/\s+\S*$/, '') + '…' : penTesto;
+      dentro.push('Se esci prima della scadenza: ' + esc(breve));
+    }
     const eur = Number(v.penale_eur || 0);
     const form = penaleFormulaO(o);
     const tab = penaleTabellaO(o);
     if(form){
-      righe.push('↩️ Uscita anticipata: a formula — ' + esc(form) + '. L\'importo esatto lo calcola il gestore al recesso.');
+      dentro.push('↩️ Importo a formula: ' + esc(form) + '. L\'importo esatto lo calcola il gestore al recesso.');
     } else if(tab.length){
-      righe.push('↩️ Uscita anticipata: ' + esc(penaleTabellaHTML(o)));
+      dentro.push('↩️ ' + esc(penaleTabellaHTML(o)));
     } else if(eur && penaleAlMese(o)){
       const mesi = Number(v.garanzia_mesi || v.mesi || 0);
       const max = penaleTotale(o) || (mesi ? eur * mesi : 0);
-      righe.push('↩️ Uscita anticipata: ' + eurP(eur) + ' per ogni mese intero che resta'
+      dentro.push('↩️ ' + eurP(eur) + ' per ogni mese intero che resta'
         + (max ? ' (' + (mesi ? 'vincolo di ' + mesi + ' mesi: ' : '') + 'al massimo ' + eurP(max) + ')' : ''));
     } else {
       const nota = pulisciNotaCte(v.penale_note);
-      righe.push('↩️ Uscita anticipata: ' + (eur ? 'fino a ' + eurP(eur) : 'importo da confermare') + (nota ? ' — ' + esc(nota) : ' (il consulente te lo conferma in call)'));
+      dentro.push('↩️ ' + (eur ? 'fino a ' + eurP(eur) : 'importo da confermare') + (nota ? ' — ' + esc(nota) : ' (il consulente te lo conferma in call)'));
     }
   }
-  if(!righe.length) return '';
-  return `<div style="font-size:.8rem;color:var(--muted);margin-top:10px;line-height:1.45">${righe.join('<br>')}</div>`;
+  const sconti = ver.filter(x => x.sconti);
+  if(sconti.length === 1) fuori.push('🎁 ' + esc(sconti[0].sconti));
+  else if(sconti.length > 1) fuori.push('🎁 Luce — ' + esc(sconti[0].sconti) + '<br>🎁 Gas — ' + esc(sconti[1].sconti));
+  const apri = dentro.length
+    ? '<details style="margin-top:8px"><summary style="cursor:pointer;font-size:.8rem;font-weight:700;color:#8a5a00;line-height:1.3">⚠️ Penale / oneri di recesso</summary><div style="margin-top:6px;font-size:.78rem;line-height:1.45;color:var(--muted)">' + dentro.join('<br>') + '</div></details>'
+    : '';
+  if(!fuori.length && !apri) return '';
+  return '<div style="font-size:.8rem;color:var(--muted);margin-top:10px;line-height:1.45">'
+    + fuori.join('<br>')
+    + (fuori.length && apri ? '<div style="height:6px"></div>' : '')
+    + apri
+    + '</div>';
 }
 function vOfferte(){
   showDock(true); markNav('offerte');
@@ -5963,12 +6031,19 @@ ${list.map((o,ix)=>{
       return `
     ${best ? '<div style="margin:18px 0 8px;text-align:center"><span class="badge badge-migliore" style="background:var(--success);color:var(--primary-ink);font-weight:800;box-shadow:0 6px 14px rgba(13,122,63,.18)">🏆 La migliore per te in questo momento</span></div>' : ''}
     ${ix === 1 ? '<h2 class="title" style="margin:26px 0 10px;text-align:center;font-size:clamp(.72rem,3.9vw,1.15rem);line-height:1.25;white-space:nowrap;text-wrap:nowrap;letter-spacing:-.02em">Altre offerte per farti risparmiare</h2>' : ''}
-    <div class="offer c-${(o.luce && o.gas) ? 'entrami' : (o.gas ? 'gas' : 'luce')}"${(best || sel) ? ' style="border:2px solid var(--primary);background:var(--primary-100)"' : ''}>
+    <div class="offer c-${(o.luce && o.gas) ? 'entrami' : (o.gas ? 'gas' : 'luce')}"${(best || sel) ? ' style="border:2px solid var(--primary)"' : ''}>
       <div class="head">
-        <div class="name"${best ? ' style="font-size:1.2rem"' : ''}>${o.gestore}</div>
-        ${o.solo_rid ? '<span class="badge" style="background:#fff4e0;color:#8a5a00;font-size:.95rem;padding:6px 12px;cursor:pointer" title="Offerta attivabile solo con addebito automatico (RID)" onclick="event.stopPropagation();avvisoRidObbligatorio(' + "'" + ordEsc(o.gestore) + "'" + ')">🔒 Solo con RID</span>' : ''}
-        ${(() => { const l = o.__luceCte || '', g2 = o.__gasCte || ''; const nomi = (l && g2 && l !== g2) ? 'CTE luce: ' + l + ' — CTE gas: ' + g2 : ((l || g2) ? 'CTE: ' + (l || g2) : ''); return nomi ? '<div style="font-size:.64rem;line-height:1.25;color:var(--muted)">' + nomi + '</div>' : (o.nomeCte ? '<div style="font-size:.64rem;line-height:1.25;color:var(--muted)">' + o.nomeCte + '</div>' : ''); })()}
-        ${o.vincolo && (o.vincolo.mesi || o.vincolo.fino || o.vincolo.penale) ? badgeVincolo(o.vincolo, o) : ''}
+        <div class="nome-riga">
+          <div class="name"${best ? ' style="font-size:1.2rem"' : ''}>${o.gestore}</div>
+          ${o.solo_rid ? '<span class="badge badge-rid badge-nome" style="background:#fff4e0;color:#8a5a00;cursor:pointer" title="Offerta attivabile solo con addebito diretto bancario (RID)" onclick="event.stopPropagation();avvisoRidObbligatorio(' + "'" + ordEsc(o.gestore) + "'" + ')"><span class="solo-lungo">🔒 Solo con addebito diretto bancario</span><span class="solo-corto">🔒 Solo addebito diretto</span></span>' : ''}
+        </div>
+        ${'' /* nota 246: il nome della CTE NON si mostra in elenco (era una riga .64rem
+             illeggibile sotto il nome). Sta nella scheda offerta, alla voce «CTE». */}
+        ${'' /* nota 254: il gate non deve guardare solo mesi/fino/penale: Eni (e le CTE
+             con sola garanzia) ha mesi 0 e penale false ma garanzia_mesi 24 → il badge
+             «Prezzo fisso» spariva. badgeVincolo() sa già gestire i vari casi e torna ''
+             sulle offerte a prezzo variabile (nota 229). */}
+        ${badgeVincolo(o.vincolo || {}, o)}
         ${sel ? '<span class="badge" style="background:var(--primary);color:var(--primary-ink);font-size:.95rem;padding:6px 12px">✅ La tua scelta</span>' : ''}
         ${o.__mix ? '<span class="badge" style="background:var(--success);color:var(--primary-ink);font-size:.95rem;padding:6px 12px">🏆 Mix migliore per la tua azienda</span>' : ''}
         ${o.validaFino ? '<div style="width:100%;margin-top:6px;text-align:center;font-size:.76rem;font-weight:800;color:#a35a00">ATTENZIONE ⏳ Valida fino al ' + dF(o.validaFino) + '</div>' : ''}
@@ -6033,7 +6108,7 @@ function vChiamaConsulente(){
     <h1 class="title">Chiama il consulente</h1>
     <p class="sub">La prenotazione online è sospesa per ora: parla direttamente con noi, senza appuntamento.</p>
     <a class="btn btn-primary" href="${TEL_HREF}" style="display:inline-block;width:auto;margin:14px 0 10px;padding:16px 30px;font-size:1.2rem;font-weight:800;text-decoration:none">📞 ${TEL_CONSULENTE}</a>
-    <div class="hint" style="font-size:.82rem">Se preferisci, dalla scheda dell'offerta trovi «Chiedi aiuto»: ti richiamiamo noi.</div>
+    <div class="hint" style="font-size:.82rem">Se preferisci, dalla scheda dell'offerta trovi il numero diretto del consulente.</div>
   </div>`;
 }
 
@@ -6329,7 +6404,6 @@ function apriSchedaOfferta(i){
   const c = (state.__schedeCard || [])[i];
   if(!c){ toast('Offerta non più in elenco: riapri la lista e riprova'); go('offerte-view'); return; }
   try{ state.schedaOfferta = JSON.parse(JSON.stringify(c)); }catch(e){ state.schedaOfferta = c; }
-  state.chatOfferta = creaChatOfferta(state.schedaOfferta);
   go('offerta');
 }
 /* nota 173/178: la CTE completa si legge DENTRO la pagina (il cliente non deve uscire):
@@ -6430,6 +6504,12 @@ function vOffertaDettaglio(){
   /* escape senza regex (con /'/g il parser dei test perde il conto delle parentesi) */
   const escA = s => String(s).split("'").join("\\'");
   const gA = escA(gV), cA = escA(cV);
+  /* nota 249: la barra «⚡ Attiva ora» vive in #ctaFissa (fuori dalla card),
+     così resta ancorata allo schermo anche mentre si scorre. */
+  state.__barraCta = fuoriF ? '' : '<div class="cta-fissa-box"><div class="cta-fissa-in">'
+      + '<div style="text-align:center;margin-bottom:7px;line-height:1.3">' + (rStr ? '<div style="font-size:.92rem;font-weight:700">⚡🔥 <b style="font-size:1.05rem">' + rStr + '</b> di risparmio rispetto alla tua bolletta</div>' : '') + '<div style="font-size:.74rem;color:var(--muted)">10-15 minuti, tutto online</div></div>'
+    + '<button class="btn btn-primary cta-pulsa" style="width:100%;padding:14px;font-size:1.02rem" onclick="avviaOrdine(\'' + gA + '\', \'' + cA + '\')">Attiva ora</button>'
+    + '</div></div>';
   const nomeL = String(o.__luceFile || o.__luceCte || ''), nomeG = String(o.__gasFile || o.__gasCte || '');
   const calc = [];
   if(r.detL) calc.push('💡 <b>Luce</b>: ' + mil(r.detL.consumo) + ' kWh × (' + eur2(r.detL.base) + ' attuale al netto del dispacciamento − ' + eur2(r.detL.netto) + ' offerta' + (r.detL.misto ? ', prezzo effettivo fisso+variabile già combinato sul tuo consumo' : '') + ') = <b>€' + mil(Math.round(r.detL.consumo * (r.detL.base - r.detL.netto) * r.detL.iva)) + '</b>' + (r.detL.quota ? ' + canone luce più economico: €' + mil(Math.round(r.detL.quota * r.detL.iva)) + '/anno' : ''));
@@ -6456,29 +6536,19 @@ function vOffertaDettaglio(){
     ['Devo cambiare il contatore?', 'No: contatore e POD/PDR restano gli stessi. Cambia il fornitore e la fatturazione, non l\'impianto.'],
     ['Cambiano rete e oneri di sistema?', 'No: rete, trasporto e oneri sono regolati da ARERA e non dipendono dal fornitore che scegli.'],
     ['Cosa mi serve per aderire?', 'La bolletta (per i dati), un documento d\'identità e l\'IBAN se scegli il RID bancario: con l\'addebito bancario hai anche lo sconto RID (già compreso nel risparmio mostrato), col bollettino no.'],
-    ['Ho un dubbio durante la compilazione', 'Usa "✋ Chiedi aiuto": ti richiamiamo con la pratica già sotto gli occhi. Oppure prenota la call guidata e concludi dopo aver parlato col consulente.']
+    ['Ho un dubbio durante la compilazione', 'Chiama il consulente al <b>334 639 5727</b>: rispondiamo noi e risolviamo il punto insieme. La richiesta resta salvata e la riprendi quando vuoi.']
   ];
   const notaF = (o.vincolo && (o.vincolo.garanzia_note || o.vincolo.penale)) ? notaVincoloCard(o) : '';
-  /* note 52: domande-pronte precompilate QUI (non dentro il template) così i test
-     che estraggono le funzioni a bilanciamento non si perdono nel ${...} annidato */
-  const chipsHtml = ['Quanto scende la bolletta?', 'Quanto è la penale se esco prima?', 'Cosa devo firmare?', 'Quanto risparmio davvero?', 'Cambia il contatore?']
-    .map(q => "<button class=\"btn btn-ghost\" style=\"padding:6px 10px;font-size:.8rem\" onclick=\"chatOffertaChiedi('" + q + "')\">" + q + "</button>").join('');
-  /* nota 173: lettura della CTE dentro la pagina (blocco sotto i 3 passi) */
-  const cteBtns = [];
-  if(nomeL) cteBtns.push('<button class="btn btn-ghost" style="width:auto;padding:8px 14px;font-size:.85rem" data-cte="' + ordEsc(nomeL) + '" data-box="cteBoxL" onclick="mostraCteDa(this)">📄 Leggi la CTE ' + (nomeG && nomeG !== nomeL ? 'luce' : 'completa') + '</button>');
-  if(nomeG && nomeG !== nomeL) cteBtns.push('<button class="btn btn-ghost" style="width:auto;padding:8px 14px;font-size:.85rem" data-cte="' + ordEsc(nomeG) + '" data-box="cteBoxG" onclick="mostraCteDa(this)">📄 Leggi la CTE gas</button>');
-  const cteBlock = cteBtns.length
-    ? '<h2 style="font-size:1.05rem;margin:18px 0 6px">📄 La CTE completa, qui</h2>'
-      + '<div class="hint" style="margin-bottom:8px">Il documento ufficiale del gestore (condizioni tecnico-economiche): lo leggi senza uscire da questa pagina.</div>'
-      + '<div style="display:flex;gap:8px;flex-wrap:wrap">' + cteBtns.join('') + '</div>'
-      + '<div id="cteBoxL"></div><div id="cteBoxG"></div>'
-    : '';
+  /* nota 248: il blocco «📄 La CTE completa, qui» è stato tolto dalla scheda:
+     le CTE arrivano al cliente via email con la pratica. Le funzioni mostraCte/
+     apriCteFull restano nel file (chiudiCteFull serve comunque a go()), così si
+     può riattivare il riquadro rimettendo i due bottoni. */
   return `
   <div class="anim card">
     <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px">
       <div>
         <h1 class="title" style="margin-bottom:2px">${o.gestore}</h1>
-        <div style="color:var(--muted);font-size:.72rem;line-height:1.25">${nomeL && nomeG && nomeL !== nomeG ? 'CTE luce: ' + nomeL + ' — CTE gas: ' + nomeG : ('CTE: ' + (nomeL || nomeG || o.nomeCte || '—'))}</div>
+        ${'' /* nota 253: i nomi delle CTE sono un dettaglio tecnico dell'ufficio, non un'informazione per il cliente: stanno in fondo alla scheda, in corpo minuscolo (vedi sotto il telefono). */}
       </div>
       <button class="btn-back-inline" style="margin-left:auto" onclick="(state.storia && state.storia.length) ? goBack() : go('offerte-view')">← Torna indietro</button>
     </div>
@@ -6490,37 +6560,18 @@ function vOffertaDettaglio(){
     <div class="prezzario">${prezzi || '<div><b>Su richiesta</b><br>Chiedi la scheda via email</div>'}</div>
     ${(o.mistoLuce || o.mistoGas) ? `<div style="font-size:.85rem;color:#8a5a00;margin-top:6px">🔀 Offerta mista: ${o.mistoLuce ? 'fisso ' + eurP(o.mistoLuce.fisso_kwh) + '/kWh entro la soglia mensile, poi ' + mistoOltreStr(o.mistoLuce, 'luce') : 'fisso ' + eurP(o.mistoGas.fisso_smc) + '/Smc entro la soglia mensile, poi ' + mistoOltreStr(o.mistoGas, 'gas')} — il calcolo usa già il prezzo effettivo sul tuo consumo.</div>` : ''}
     ${o.luceScontata || o.gasScontato ? `<div style="font-size:.85rem;color:var(--muted);margin-top:6px">💡 Lo sconto è automatico per tutti e già compreso nei prezzi mostrati.</div>` : ''}
-    ${ridSconto(o) ? `<div style="margin-top:8px;background:#eef6ff;border:1px solid #b9d5f2;border-radius:10px;padding:12px 14px;font-size:.88rem">💳 <b>Sconto −${ridSconto(o).pct} solo con RID bancario</b> (addebito automatico sul conto corrente).<br>Il prezzo e il risparmio mostrati qui lo <b>comprendono già</b>. Se scegli il <b>bollettino</b> o paghi con carta, quel −${ridSconto(o).pct} <b>non si applica</b>: il costo in bolletta sale. In richiesta bastano l'<b>IBAN</b> e il nome del titolare del conto: il mandato SEPA si firma online.</div>` : ''}
+    ${'' /* nota 257: via il riquadro lungo sullo sconto RID: il badge «Solo addebito
+         diretto» in alto e la riga «lo sconto è già compreso nei prezzi» lo dicono già,
+         e la scelta RID/bollettino si spiega al passo «Come vuoi pagare le fatture?». */}
     ${(o.fasciaLuce || o.fasciaGas) ? fasciaTag(o) : ''}
     ${o.validaFino ? `<div style="margin-top:10px;background:#fff4e5;border:1.5px solid #f0b45c;border-radius:10px;padding:11px 14px;text-align:center;font-size:.9rem;font-weight:700;color:#7a4a00">⏳ Valida fino al <b style="font-size:1.05rem;color:#a35a00">${dF(o.validaFino)}</b><br><span style="font-weight:600;font-size:.82rem;color:#8a5a00">La compagnia può ritirarla prima (fine promozione o volumi esauriti).</span></div>` : ''}
 
-    ${garanziaCard(o) ? `<div style="margin-top:10px;background:#eef6ff;border:2px solid #0c5a9e;border-left:7px solid #0c5a9e;border-radius:10px;padding:10px 12px;text-align:center"><div style="font-size:clamp(.7rem,3.05vw,.95rem);font-weight:700;color:#0b3f6e;line-height:1.35;overflow-wrap:anywhere">🔒 <b style="font-weight:800">Prezzo garantito:</b> ${garanziaCard(o)}</div></div>` : ''}
-    ${calc.length ? `<div style="margin-top:10px;background:var(--card);border:1px dashed #b9c2d0;border-radius:10px;padding:10px 14px;font-size:.88rem">🧮 <b>Il calcolo in breve</b><br>${calc.join('<br>')}<br><span style="color:var(--muted);font-size:.78rem">Confronto con i prezzi attuali della TUA bolletta, non con le altre card.</span></div>` : ''}
+    ${garanziaCard(o) ? `<div style="margin-top:10px;background:#eef6ff;border:2px solid #0c5a9e;border-left:7px solid #0c5a9e;border-radius:10px;padding:10px 12px;text-align:center"><div style="font-size:clamp(.7rem,3.05vw,.95rem);font-weight:700;color:#0b3f6e;line-height:1.35;overflow-wrap:anywhere">🔒 <b style="font-weight:800">Prezzo fisso:</b> ${garanziaCard(o)}</div></div>` : ''}
+    ${calc.length ? `<details style="margin-top:10px;background:var(--card);border:1px dashed #b9c2d0;border-radius:10px;padding:8px 12px"><summary style="cursor:pointer;font-size:.82rem;font-weight:700;color:var(--ink,#12203a);line-height:1.3">🧮 Il calcolo in breve</summary><div style="margin-top:7px;font-size:.86rem;line-height:1.5">${calc.join('<br>')}<div style="margin-top:4px;color:var(--muted);font-size:.76rem">Confronto con i prezzi attuali della TUA bolletta, non con le altre card.</div></div></details>` : ''}
 
     ${notaF}
 
-    <h2 style="font-size:1.05rem;margin:18px 0 6px">📝 Cosa succede se aderisci</h2>
-    <div class="done-steps">
-      <div class="done-step"><span class="num">1</span><span class="txt">Compili la richiesta con i dati della bolletta (intestatario, fornitura, pagamento) — 10-15 minuti, tutto online</span></div>
-      <div class="done-step"><span class="num">2</span><span class="txt">La richiesta arriva all'ufficio, che prepara il contratto con il gestore: te lo manda da firmare o confermare via email</span></div>
-      <div class="done-step"><span class="num">3</span><span class="txt">Il gestore attiva la fornitura e ti conferma la data di decorrenza sui documenti</span></div>
-    </div>
-    ${cteBlock}
-
-    <details style="margin-top:18px"${(state.chatOfferta.messaggi || []).some(m => m && m.role === 'user') ? ' open' : ''}>
-    <summary style="cursor:pointer;font-weight:700;font-size:1.05rem">💬 Hai un dubbio su questa offerta? Chiedilo qui</summary>
-    <div class="hint" style="margin:6px 0 8px">Rispondo su questa offerta (prezzi, vincoli, penale, cosa firmi, tempi, risparmio). Se non so qualcosa te lo dico e ti passo al consulente.</div>
-    <div id="chatOffMsgs" class="ai-msgs" style="max-height:330px;overflow:auto;border:1px solid var(--border);border-radius:12px">
-      ${(state.chatOfferta.messaggi || []).map(m => `<div class="ai-msg ${m.role === 'user' ? 'io' : 'claude'}">${ordEsc(m.content)}</div>`).join('')}
-    </div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">
-      ${chipsHtml}
-    </div>
-    <div style="display:flex;gap:8px">
-      <input id="chatOffQ" placeholder="Scrivi il tuo dubbio..." autocomplete="off" style="flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();chatOffertaChiedi();}">
-      <button class="btn btn-primary" style="white-space:nowrap" onclick="chatOffertaChiedi()">Invia</button>
-    </div>
-    </details>
+    ${'' /* nota 250: chat AI della scheda rimossa su richiesta: il cliente legge le FAQ o chiama. */}
     <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700;font-size:.9rem">Domande frequenti (FAQ)</summary>
       ${faq.map(f => `<details style="border-bottom:1px solid var(--border);padding:8px 0"><summary style="cursor:pointer;font-weight:600;font-size:.88rem">${f[0]}</summary><div style="font-size:.88rem;color:var(--muted);margin-top:6px;line-height:1.55">${f[1]}</div></details>`).join('')}
     </details>
@@ -6529,17 +6580,24 @@ function vOffertaDettaglio(){
       Se preferisci parlarne prima (facoltativo):
       <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:8px">
         <div style="align-self:center;padding:8px 14px;background:#f4f9ff;border:1.5px solid #b9d5f2;border-radius:10px;font-size:.82rem;color:#0b3f6e;text-align:center">📞 Chiama il consulente<br><b style="font-size:1.05rem;white-space:nowrap">334 639 5727</b></div>
-        <button class="btn btn-ghost" style="width:auto;padding:8px 14px;font-size:.82rem" onclick="emailOffertaSingola('${gA}', '${cA}')">📧 Ricevi la scheda via email</button>
-        <button class="btn btn-ghost" style="width:auto;padding:8px 14px;font-size:.82rem" onclick="SCT.apri()">📧 Manda il link alla mia email</button>
       </div>
     </div>
-    ${fuoriF ? '' : `<div style="position:fixed;left:0;right:0;bottom:0;z-index:60;padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));background:var(--card);border-top:1px solid var(--border);box-shadow:0 -8px 16px rgba(16,54,95,.10)">
-      <div style="max-width:720px;margin:0 auto">
-        <div style="font-size:.85rem;text-align:center;margin-bottom:7px">${rStr ? '⚡ <b>' + rStr + '</b> stimati sulla tua bolletta · ' : ''}10-15 minuti, tutto online</div>
-        <button class="btn btn-primary" style="width:100%;padding:14px;font-size:1.02rem" onclick="avviaOrdine('${gA}', '${cA}')">⚡ Attiva ora</button>
-      </div>
-    </div>
-    <div style="height:118px"></div>`}
+    ${(() => {
+      /* nota 253: nomi dei file CTE (con data e .pdf) in fondo alla scheda, in corpo
+         minuscolo: sono un dettaglio tecnico che serve all'ufficio per i test,
+         non un'informazione utile al cliente. */
+      const fl = String(o.__luceFile || '').trim();
+      const fg = String(o.__gasFile || '').trim();
+      const l = fl || nomeL, g2 = fg || nomeG;
+      if(!l && !g2) return '';
+      const txt = (l && g2 && l !== g2)
+        ? '<b>CTE luce:</b> ' + escapeHtml(l) + ' — <b>CTE gas:</b> ' + escapeHtml(g2)
+        : '<b>CTE:</b> ' + escapeHtml(l || g2 || o.nomeCte || '—');
+      return '<div style="margin-top:10px;font-size:.6rem;line-height:1.35;color:var(--muted);text-align:center;overflow-wrap:anywhere">' + txt + '</div>';
+    })()}
+    ${'' /* nota 251: via i due pulsanti email («Ricevi la scheda via email», «Manda il link alla mia email»): restano la scheda stampabile, le FAQ e il telefono. */}
+    ${'' /* nota 249: la barra «Attiva ora» è renderizzata in #ctaFissa da render() */}
+    ${fuoriF ? '' : '<div style="height:118px"></div>'}
   </div>`;
 }
 
@@ -6591,119 +6649,6 @@ function spesaMensileStimata(o){
     + 'Il calo è sulla <b>parte energia + quota fissa</b>: rete, trasporto, dispacciamento, oneri di sistema, accise e IVA sono regolati da ARERA e restano gli stessi con qualunque fornitore, quindi non li ricalcolo — il totale della bolletta dipende anche dal periodo e dai consumi reali.'
     + (ridSconto(o) ? ' Il calo comprende il <b>−' + ridSconto(o).pct + ' del RID</b>: si ottiene solo con l\'addebito bancario, col bollettino non si applica.' : '');
 }
-function rispostaOffertaLocale(domanda, o){
-  if(!o) return '';
-  const q = String(domanda || '').toLowerCase().trim();
-  if(/quanto pago al mese|quanto scende|quanto cala|calo in bolletta|spesa mensile|quanto costa al mese/.test(q)) return spesaMensileStimata(o);
-  if(/penale|esco prima|recesso anticipato|uscire prima/.test(q)) return penaleTestoBreve(o);
-  if(/cosa devo firmare|cosa firmo|firma/.test(q)){
-    return 'Il contratto con il gestore e l\'informativa privacy: <b>arrivano via email già pronti</b>, li firmi o li confermi rispondendo all\'email. La richiesta la compili tu online una volta sola (10-15 minuti).';
-  }
-  if(/ripensar|annullare|cambiare idea/.test(q)) return 'Per annullare o ripensarci scrivi a ddmsoluzioni@gmail.com oppure chiedi aiuto: l\'ufficio ti dice a che punto è la pratica.';
-  if(/quanto risparmio|risparmio davvero|quanto conviene/.test(q)){
-    const r = risparmioOfferta(o);
-    const rStr = rispStr(r.tot_min_imp, r.tot_max_imp);
-    return rStr ? ('Risparmio stimato: <b>' + rStr + '</b> (IVA inclusa, parte energia' + (ridSconto(o) ? '; comprende il −' + ridSconto(o).pct + ' che si ottiene solo con il RID bancario' : '') + '). Confronto fatto con i prezzi attuali della tua bolletta.') : 'Con i dati attuali non c\'è un risparmio da stimare su questa offerta: il consulente può verificarla in call.';
-  }
-  if(/contatore|pod|pdr|cambia il contatore/.test(q)) return 'No: contatore e POD/PDR restano gli stessi. Cambia solo il fornitore e la fatturazione, non l\'impianto né il distributore locale.';
-  return '';
-}
-function creaChatOfferta(o){
-  const r = risparmioOfferta(o);
-  const rStr = rispStr(r.tot_min_imp, r.tot_max_imp);
-  const a = state.analisi || {};
-  const l = a.luce || {}, g = a.gas || {};
-  const v = o.vincolo || {};
-  const righe = [];
-  righe.push('Sei l\'assistente di DDM Soluzioni. Stai aiutando un cliente PRIVATO a capire UNA offerta luce/gas prima di aderire.');
-  righe.push('DATI REALI DELL\'OFFERTA (usa SOLO questi, non inventare):');
-  righe.push('- Gestore: ' + (o.gestore || '—'));
-  if(o.__luceCte || o.nomeCte) righe.push('- CTE luce: ' + (o.__luceCte || o.nomeCte));
-  if(o.__gasCte) righe.push('- CTE gas: ' + o.__gasCte);
-  if(o.luce) righe.push('- Prezzo luce: ' + o.luce + (o.luceVariabile ? ' (variabile PUN)' : '') + (o.luceScontata ? '; con sconto ' + o.luceScontata : '') + (o.luceRid ? '; con RID ' + o.luceRid : ''));
-  if(o.quotaFissaLuce) righe.push('- Quota fissa luce: ' + o.quotaFissaLuce);
-  if(o.gas) righe.push('- Prezzo gas: ' + o.gas + (o.gasVariabile ? ' (variabile PSV)' : '') + (o.gasScontato ? '; con sconto ' + o.gasScontato : '') + (o.gasRid ? '; con RID ' + o.gasRid : ''));
-  if(o.quotaFissaGas) righe.push('- Quota fissa gas: ' + o.quotaFissaGas);
-  if(o.mistoLuce) righe.push('- Offerta mista luce: fisso ' + eurP(o.mistoLuce.fisso_kwh) + '/kWh entro la soglia mensile, poi ' + mistoOltreStr(o.mistoLuce, 'luce'));
-  if(o.mistoGas) righe.push('- Offerta mista gas: fisso ' + eurP(o.mistoGas.fisso_smc) + '/Smc entro la soglia mensile, poi ' + mistoOltreStr(o.mistoGas, 'gas'));
-  if(penaleFormulaO(o)) righe.push('- Penale: a formula = ' + penaleFormulaO(o) + '. Non esiste un importo fisso: dipende dal mercato al momento del recesso.');
-  if(v.mesi || v.garanzia_mesi){
-    /* nota 176: per una penale a tabella il "fino a €0" era fuorviante */
-    const tab0 = (typeof penaleTabellaO === 'function') ? penaleTabellaO(o) : [];
-    const comeVa = !penaleVale(o) ? '; nessuna penale di uscita'
-      : (typeof penaleFormulaO === 'function' && penaleFormulaO(o)) ? '; penale a formula (dipende dal mercato)'
-      : tab0.length ? '; penale per potenza: ' + tab0.map(x => (x.max == null ? 'oltre ' + x.min : x.min + '-' + x.max) + ' kW = ' + eurP(x.eur)).join(' · ')
-      : penaleAlMese(o) ? '; penale ' + eurP(v.penale_eur) + ' per ogni mese intero che resta' + (penaleTotale(o) ? ' (al massimo ' + eurP(penaleTotale(o)) + ')' : '')
-      : '; penale fino a ' + eurP(v.penale_eur);
-    righe.push('- Vincolo/garanzia: ' + ((v.mesi || v.garanzia_mesi) + ' mesi') + comeVa);
-  }
-  if(penaleVale(o) && o.__penaleMat && o.luce && o.gas){
-    const sm = penaleSoloMateria(o);
-    if(sm) righe.push('- La penale vale SOLO per la fornitura ' + (sm === 'luce' ? 'LUCE' : 'GAS') + ' (clausola su ' + (sm === 'luce' ? 'POD/potenza' : 'PDR') + '): non attribuirla all\'altra.');
-    else righe.push('- La penale vale per ENTRAMBE le forniture (luce e gas): NON dire che è solo della luce o solo del gas.');
-  }
-  if(o.validaFino) righe.push('- Offerta valida fino al ' + dF(o.validaFino));
-  if(o.fasciaLuce || o.fasciaGas) righe.push('- Fasce: ' + String(fasciaTag(o) || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
-  righe.push('DATI DELLA BOLLETTA DEL CLIENTE:');
-  if(l.consumo_anno) righe.push('- Luce: ' + mil(l.consumo_anno) + ' kWh/anno' + (l.prezzo_attuale_kwh ? ' a ' + eurP(l.prezzo_attuale_kwh) + '/kWh' : ''));
-  if(g.consumo_anno) righe.push('- Gas: ' + mil(g.consumo_anno) + ' Smc/anno' + (g.prezzo_attuale_smc ? ' a ' + eurP(g.prezzo_attuale_smc) + '/Smc' : ''));
-  if(a.gestore_attuale) righe.push('- Gestore attuale: ' + a.gestore_attuale);
-  righe.push('- Risparmio stimato con questa offerta: ' + (rStr || 'non stimabile con i dati attuali') + ' (IVA inclusa, parte energia' + (ridSconto(o) ? '; comprende il −' + ridSconto(o).pct + ' del RID, che vale solo con addebito bancario' : '') + ').');
-  righe.push('REGOLE: rispondi in italiano, massimo 110 parole, concreto e semplice, a passi se serve. Usa SOLO i dati qui sopra; se un dato manca o non sei sicuro rispondi che lo conferma il consulente in call, senza inventare prezzi, sconti o condizioni. Diritto di recesso: 14 giorni dalla conclusione del contratto a distanza. Non chiedere dati personali. Non dare consulenza legale. Quando è pertinente ricorda che può aderire da solo con il pulsante Aderisci oppure prenotare una call guidata.');
-  const sys = righe.join('\n');
-  const intro = 'Ti spiego questa offerta in breve: ' + (o.gestore || '')
-    + (o.luce ? ' — luce ' + o.luce : '') + (o.gas ? ' · gas ' + o.gas : '')
-    + (v.mesi || v.garanzia_mesi ? ' · prezzo garantito ' + (v.garanzia_mesi || v.mesi) + ' mesi' : '')
-    + (v.penale && Number(v.penale_eur) ? ' · uscita anticipata ' + eurP(v.penale_eur) + ' per ogni mese che resta' : '')
-    + (rStr ? ' · risparmio stimato ' + rStr : '') + '.'
-    + ' Scegli una domanda qui sotto o scrivi il tuo dubbio: se non so qualcosa te lo dico e ti passo al consulente.';
-  return { sys: sys, messaggi: [{ role: 'assistant', content: intro }] };
-}
-function chatOffertaAggiungi(who, testo){
-  const box = document.getElementById('chatOffMsgs');
-  if(!box) return null;
-  const d = document.createElement('div');
-  d.className = 'ai-msg ' + (who === 'io' ? 'io' : who === 'sist' ? 'sist' : 'claude');
-  d.textContent = testo;
-  box.appendChild(d);
-  box.scrollTop = box.scrollHeight;
-  return d;
-}
-async function chatOffertaChiedi(testo){
-  const c = state.chatOfferta;
-  if(!c || c.occupato) return;
-  const inp = document.getElementById('chatOffQ');
-  const q = String(testo || (inp && inp.value) || '').trim();
-  if(!q) return;
-  if(inp && !testo) inp.value = '';
-  chatOffertaAggiungi('io', q);
-  c.messaggi.push({ role: 'user', content: q });
-  if(c.messaggi.length > 24) c.messaggi = [c.messaggi[0]].concat(c.messaggi.slice(-20));
-  /* nota 55: le domande-pronte hanno risposta locale (sempre disponibile) */
-  const locale = rispostaOffertaLocale(q, state.schedaOfferta);
-  if(locale){
-    chatOffertaAggiungi('claude', '');
-    const box = document.getElementById('chatOffMsgs');
-    if(box && box.lastChild) box.lastChild.innerHTML = locale;
-    c.messaggi.push({ role: 'assistant', content: locale.replace(/<[^>]+>/g, '') });
-    return;
-  }
-  c.occupato = true;
-  const attesa = chatOffertaAggiungi('sist', 'Sto pensando…');
-  try{
-    if(!window.DDMAI) throw new Error('assistente non disponibile');
-    const risp = await window.DDMAI.chiedi(window.DDMAI.modello(), c.messaggi.slice(-8), c.sys);
-    if(attesa) attesa.remove();
-    const pulita = String(risp || '').trim() || 'Non ho una risposta certa su questo: te lo conferma il consulente in call.';
-    chatOffertaAggiungi('claude', pulita);
-    c.messaggi.push({ role: 'assistant', content: pulita });
-  }catch(e){
-    if(attesa) attesa.remove();
-    console.log('Chat offerta: AI non disponibile — ' + String(e && e.message || e).slice(0, 160));
-    chatOffertaAggiungi('claude', 'L\'assistente AI non risponde in questo momento. Usa le domande-pronte qui sotto (calo in bolletta, penale, firma, risparmio): hanno risposta dai dati dell\'offerta. Per altro, chiedi aiuto o prenota la call in fondo.');
-  }finally{ c.occupato = false; }
-}
-
 /* nota 186: gli orari si chiedono al calendario UNA volta e si tengono 10 minuti
    (memoria + localStorage). Così cliccando un giorno la risposta è immediata: il
    "verifico…" resta solo al primo accesso. Il prefetch parte appena la pagina sa
@@ -7635,39 +7580,9 @@ function ppRigaEmail(){
   return '💡 Conosci amici o parenti a cui può interessare? Condividi il servizio: ' + SITO_URL + ' — per ogni amico che diventa cliente ricevi 20 € di bonus Amazon (fino a 500 €).';
 }
 
-/* l'offerta SINGOLA via email (ultima strada della card: né aderisce né prenota la call) */
-async function emailOffertaSingola(gestore, nomeCte){
-  const o = offertePerGestore().find(x => x.gestore === gestore && (x.nomeCte || '') === (nomeCte || ''));
-  if(!o){ toast('Offerta non più in elenco: chiedi aiuto e te la mostriamo'); return false; }
-  if(!state.dati.email){
-    const e = prompt('A quale email ti mandiamo l\'offerta di ' + gestore + '?', '');
-    if(!e || !e.trim()) return false;
-    const v = e.trim();
-    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)){ toast('Email non valida: prova di nuovo'); return false; }
-    state.dati.email = v;   /* un solo campo, chiesto qui: niente barriere */
-  }
-  const r = risparmioOfferta(o);
-  const rStr = rispStr(r.tot_min_imp, r.tot_max_imp);
-  const luceRig = (o.luceRid || o.luceScontata || o.luce) ? 'Luce ' + (o.luceRid || o.luceScontata || o.luce) + (o.luceScontata && o.luceRid ? ' (sconto −' + o.pctL + '% + RID −' + o.pctDomL + '% già incluso)' : (o.luceScontata ? ' (sconto −' + o.pctL + '% già incluso)' : (o.luceRid ? ' (RID −' + o.pctDomL + '% già incluso)' : ''))) : '';
-  const gasRig = (o.gasRid || o.gasScontato || o.gas) ? 'Gas ' + (o.gasRid || o.gasScontato || o.gas) + (o.gasScontato && o.gasRid ? ' (sconto −' + o.pctG + '% + RID −' + o.pctDomG + '% già incluso)' : (o.gasScontato ? ' (sconto −' + o.pctG + '% già incluso)' : (o.gasRid ? ' (RID −' + o.pctDomG + '% già incluso)' : ''))) : '';
-  const det = [luceRig, o.quotaFissaLuce ? 'Quota fissa luce ' + o.quotaFissaLuce : '', gasRig, o.quotaFissaGas ? 'Quota fissa gas ' + o.quotaFissaGas : '', o.vincolo && o.vincolo.mesi ? 'Vincolo ' + o.vincolo.mesi + ' mesi' + (o.vincolo.penale ? ' · penale se esci' : '') : '', o.validaFino ? 'Valida fino al ' + dF(o.validaFino) : ''].filter(Boolean).join(' · ');
-  const corpo = 'Ciao!\n\nEcco l\'offerta che hai visto su DDM Soluzioni:\n\n'
-    + o.gestore + (o.nomeCte ? ' — ' + o.nomeCte : '') + '\n    ' + det
-    + (o.luceScontata || o.gasScontato ? '\n    💡 Sconto automatico per tutti, già applicato al prezzo mostrato' : '')
-    + (rStr ? '\n    ⚡ Risparmio stimato sulla tua bolletta: ' + rStr + ' (IVA inclusa, parte energia, RID bancario già incluso nel calcolo)' : '')
-    + '\n\nPer attivarla: compila la richiesta online dal portale, oppure rispondi a questa email e la confermiamo insieme.'
-    + '\n\nRiapri il confronto e la scheda dell\'offerta: ' + (function(){
-        const cr = rifAttuale(), vr = rifvAttuale();
-        return SITO_URL + (cr ? '?rif=' + cr + (vr ? '&v=' + vr : '') : '');
-      })()
-    + '\n\n' + ppRigaEmail()
-    + '\n\nDDM Soluzioni — consulenza luce e gas';
-  const ogg = 'La tua offerta — ' + o.gestore + (o.nomeCte ? ' — ' + o.nomeCte : '');
-  const ok = await inviaViaGoogle(ogg, corpo, state.dati.email, { tipo: 'riepilogo' });
-  if(ok) toast('Offerta in partenza: controlla ' + state.dati.email);
-  else toast('Servizio email irraggiungibile: chiedi aiuto o riprova più tardi');
-  return ok;
-}
+/* nota 251: `emailOffertaSingola` rimossa insieme al pulsante «📧 Ricevi la scheda
+   via email» della scheda offerta (nessun altro chiamante). Il meccanismo di invio
+   resta in `inviaViaGoogle` + `ppRigaEmail`, usati dal riepilogo della pratica. */
 
 /* =============================================================
    ROUTER
@@ -11724,6 +11639,10 @@ function render(view){
   VIEW = view;
   const fn = VIEWS[view] || vHome;
   root.innerHTML = fn();
+  /* nota 249: la barra «⚡ Attiva ora» sta in #ctaFissa, fuori da #root e da ogni card:
+     così resta ancorata allo schermo anche se un antenato ha transform/animation. */
+  const ctaF = document.getElementById('ctaFissa');
+  if(ctaF) ctaF.innerHTML = (view === 'offerta' && state.__barraCta) ? state.__barraCta : '';
   root.classList.toggle('wide', ['stima','offerte-view','upload','consumi-azienda','dati-mancanti','ordine','ordine2','ordine3','ordine-riepilogo'].includes(view));
   root.classList.toggle('wide-ordine', ['ordine','ordine2','ordine3','ordine-riepilogo'].includes(view));
   if(view === 'upload') bindDropzone();
