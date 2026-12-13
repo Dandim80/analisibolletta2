@@ -1008,7 +1008,7 @@ function vUpload(){
       <span>${due ? 'luce e/o gas, anche una sola — ' : ''}PDF, JPG o PNG — oppure trascina qui</span>
       <input id="dzf-bolletta" type="file" accept=".pdf,.jpg,.jpeg,.png,image/*" multiple>
     </div>
-    <div style="margin-top:8px;font-size:.78rem;line-height:1.35;color:#41594f;text-align:center">Il PDF che arriva per email è quello che leggiamo meglio. Le foto e le scansioni non riusciamo a leggerle: in quel caso chiamaci al <b>334 639 5727</b>.</div>
+    <div style="margin-top:8px;font-size:.78rem;line-height:1.35;color:#41594f;text-align:center">Il PDF che arriva per email è quello che leggiamo meglio. Le foto e le scansioni non riusciamo a leggerle: caricale lo stesso e poi premi <b>📧 Invia la bolletta via email</b> — la leggiamo noi.</div>
     <div style="margin-top:10px;text-align:center"><button class="sc-link-mail" onclick="SCT.apri()">📧 Preferisci continuare dal tuo PC?<br>Clicca qui: ti mandiamo il link del portale via email</button></div>
     <div id="files-bolletta"></div>
     <div id="upErr"></div>
@@ -5018,7 +5018,7 @@ async function inviaBollettaUfficio(btn){
       'Nome e cognome: si leggono dalla bolletta allegata.'
     ].join('\n');
     const tipo = /^image\//i.test(files[0].type || '') ? 'foto' : 'PDF';
-    const ok = await inviaViaGoogle('Bolletta da leggere dal cliente (' + tipo + ')', corpo, null, { tipo: 'richiesta_attivazione' });
+    const ok = await inviaViaGoogle('Bolletta da leggere dal cliente (' + tipo + ')', corpo, null, { tipo: 'richiesta_attivazione', cc: em });
     dire(ok
       ? '<div class="alert info" style="margin-top:8px">✅ Bolletta inviata: la leggiamo noi e ti ricontattiamo su <b>' + escapeHtml(tel) + '</b>.</div>'
       : '<div class="alert error" style="margin-top:8px">Invio non riuscito: riprova o chiamaci al ' + TEL_CONSULENTE + '.</div>');
