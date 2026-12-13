@@ -284,7 +284,12 @@ label.fl{display:block;font-weight:600;font-size:.9rem;margin-bottom:6px;align-s
 .specs > div{background:#f8fafd;border:1px solid #edf1f6;border-radius:10px;padding:12px 14px}
 /* nota 63: prezzi della scheda in tre colonne (energia · costi fissi · sconti) */
 .prezzario{display:grid;grid-template-columns:1fr;gap:12px;margin:14px 0;font-size:.85rem;color:var(--muted)}
-.prezzario>div{background:#f8fafd;border:1px solid #edf1f6;border-radius:10px;padding:12px 14px;min-width:0;text-align:center}
+.prezzario>div{background:#f8fafd;border:1px solid #edf1f6;border-radius:10px;padding:12px 14px;min-width:0;text-align:center;container-type:inline-size}
+/* nota 263: dentro ogni riquadro Luce e Gas stanno AFFIANCATI quando c'è spazio
+   (Luce e Gas, quota fissa Luce e Gas, sconti Luce e Gas). La soglia è sul
+   riquadro, non sullo schermo: con 3 riquadri larghi metà pagina restano impilati. */
+.prezzario .voci{display:grid;grid-template-columns:1fr;gap:8px 12px;align-items:start}
+@container (min-width:258px){.prezzario .voci{grid-template-columns:1fr 1fr}}
 .prezzario .pt{font-weight:800;font-size:.78rem;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
 .prezzario b{color:var(--text);font-size:1.02rem}
 @media(min-width:620px){.prezzario{grid-template-columns:repeat(3,1fr)}}
@@ -6527,7 +6532,7 @@ function vOffertaDettaglio(){
   if(o.gasRid) colS.push('<div><b>' + o.gasRid + '</b><br>Gas' + (o.pctDomG ? ' −' + o.pctDomG + '%' : '') + ' con RID<br><span style="font-size:.72rem;color:var(--muted)">solo con addebito bancario</span></div>');
   const colPrezzi = (titolo, voci) => voci.length
     ? '<div><div class="pt">' + titolo + '</div>'
-      + voci.map((v, i) => (i ? '<div style="height:10px"></div>' : '') + v).join('') + '</div>'
+      + '<div class="voci">' + voci.join('') + '</div></div>'
     : '';
   const prezzi = colPrezzi('⚡ Prezzo energia', colE) + colPrezzi('📌 Costi fissi', colF) + colPrezzi('🏷️ Sconti', colS);
   const faq = [
