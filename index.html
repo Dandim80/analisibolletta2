@@ -158,6 +158,17 @@ label.fl{display:block;font-weight:600;font-size:.9rem;margin-bottom:6px;align-s
 .field input:focus,.field select:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px rgba(16,54,95,.12)}
 .field .hint,.hint{font-size:.82rem;color:var(--muted);margin-top:6px}
 .field-row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+/* nota 268: slot fronte/retro del documento con miniatura dell'allegato */
+.doc-fr{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+.doc-slot{min-width:0}
+.doc-slot-btn{display:block;width:100%;box-sizing:border-box;border:2px dashed #b9c5d6;border-radius:12px;background:#f8fafd;padding:10px 8px;cursor:pointer;font:inherit;color:var(--ink,#12203a);text-align:center;min-height:92px}
+.doc-slot-btn:hover{background:#eef4fb}
+.doc-slot-btn.ok{border-style:solid;border-color:#0d7a3f;background:#eefaf2}
+.doc-slot-t{display:block;font-size:.74rem;font-weight:800;letter-spacing:.02em;text-transform:uppercase;color:var(--muted)}
+.doc-slot-btn.ok .doc-slot-t{color:#0d7a3f}
+.doc-slot-i{display:block;font-size:1.5rem;line-height:1.1;margin-top:2px}
+.doc-slot-btn.ok .doc-slot-i{display:none}
+@media(max-width:360px){.doc-fr{grid-template-columns:1fr}}
 .doc-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
 .row-3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;align-items:start}
 .row-4{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;align-items:start}
@@ -8058,10 +8069,28 @@ function docIdentitaMeta(chi){
   state.ordine.docIdentita = state.ordine.docIdentita || {};
   return state.ordine.docIdentita[chi] || null;
 }
+/* nota 268: l'allegato deve VEDERSI. Se è una foto mostriamo la miniatura
+   (objectURL del file scelto), se è un PDF l'icona con il nome. Prima c'era
+   solo una riga di testo e non si capiva se il documento fosse allegato. */
 function docHint(chi){
   const m = docIdentitaMeta(chi);
-  if(!m) return '';
-  return '✓ Allegato: ' + ordEsc(m.nome || 'documento') + ' (' + Math.round((m.size || 0) / 1024) + ' KB) — <button class="btn-link" onclick="rimuoviDoc(\'' + chi + '\')">togli</button>';
+  if(!m) return '<span style="color:var(--muted)">Nessun file</span>';
+  const prev = (window.__DOC_PREV || {})[chi];
+  const isPdf = /pdf/i.test(m.mime || '');
+  const mini = prev
+    ? '<img src="' + prev + '" alt="anteprima" style="display:block;max-width:100%;max-height:110px;border-radius:7px;border:1px solid #cfd8e6;margin:0 auto 4px">'
+    : '<div style="font-size:1.7rem;line-height:1.1">' + (isPdf ? '📄' : '🖼️') + '</div>';
+  return '<div style="text-align:center;padding:6px">' + mini
+    + '<div style="font-size:.7rem;line-height:1.25;word-break:break-word">✓ ' + ordEsc(m.nome || 'documento') + '</div>'
+    + '<div style="font-size:.66rem;color:var(--muted)">' + Math.round((m.size || 0) / 1024) + ' KB</div>'
+    + '<button class="btn-link" style="font-size:.72rem" onclick="rimuoviDoc(\'' + chi + '\')">togli</button></div>';
+}
+/* aggiorna miniatura + riquadro di uno slot (fronte o retro) */
+function docAggiorna(chi){
+  const h = document.getElementById('docHint-' + chi);
+  if(h) h.innerHTML = docHint(chi);
+  const b = document.getElementById('docBtn-' + chi);
+  if(b){ const ok = !!docIdentitaMeta(chi); b.classList.toggle('ok', ok); }
 }
 function onDocFile(input, chi){
   const f = (input.files || [])[0];
@@ -8072,18 +8101,48 @@ function onDocFile(input, chi){
   window.__DOC_FILES[chi] = f;
   state.ordine.docIdentita = state.ordine.docIdentita || {};
   state.ordine.docIdentita[chi] = { nome: f.name, mime: ti || (/\.pdf$/i.test(f.name || '') ? 'application/pdf' : 'image/jpeg'), size: f.size };
-  const h = document.getElementById(chi === 'doc2' ? 'oDocFile2Hint' : 'oDocFileHint');
+  /* nota 268: miniatura del file scelto (solo immagini) */
+  window.__DOC_PREV = window.__DOC_PREV || {};
+  if(window.__DOC_PREV[chi]){ try{ URL.revokeObjectURL(window.__DOC_PREV[chi]); }catch(e){} }
+  window.__DOC_PREV[chi] = /^image\//.test(ti) ? (function(){ try{ return URL.createObjectURL(f); }catch(e){ return ''; } })() : '';
+  const h = document.getElementById('docHint-' + chi);
   if(h) h.innerHTML = docHint(chi);
+  docAggiorna(chi);
   toast('Documento d\'identità allegato alla pratica: parte all\'ufficio con la richiesta');
 }
 function rimuoviDoc(chi){
   window.__DOC_FILES[chi] = null;
   state.ordine.docIdentita = state.ordine.docIdentita || {};
   delete state.ordine.docIdentita[chi];
-  const h = document.getElementById(chi === 'doc2' ? 'oDocFile2Hint' : 'oDocFileHint');
+  if(window.__DOC_PREV && window.__DOC_PREV[chi]){ try{ URL.revokeObjectURL(window.__DOC_PREV[chi]); }catch(e){} window.__DOC_PREV[chi] = ''; }
+  const h = document.getElementById('docHint-' + chi);
   if(h) h.innerHTML = docHint(chi);
-  const inp = document.getElementById(chi === 'doc2' ? 'oDocFile2' : 'oDocFile');
+  docAggiorna(chi);
+  const inp = document.getElementById('f-' + chi) || document.getElementById(chi === 'doc2' ? 'oDocFile2' : 'oDocFile');
   if(inp) inp.value = '';
+}
+/* nota 268: due caselle (fronte e retro) con anteprima. Vanno bene anche due
+   foto scattate col telefono: l'input image/* fa comparire "Fotocamera" nel
+   menu del browser (non forziamo capture, così resta possibile scegliere
+   dalla galleria o un PDF). */
+function docSlot(chi, titolo){
+  return '<div class="doc-slot">'
+    + '<button type="button" class="doc-slot-btn' + (docIdentitaMeta(chi) ? ' ok' : '') + '" id="docBtn-' + chi + '" onclick="document.getElementById(\'f-' + chi + '\').click()">'
+    +   '<span class="doc-slot-t">' + titolo + '</span><span class="doc-slot-i">＋</span>'
+    + '</button>'
+    + '<input id="f-' + chi + '" type="file" accept="image/*,application/pdf" style="display:none" onchange="onDocFile(this,\'' + chi + '\')">'
+    + '<div class="hint" id="docHint-' + chi + '" style="font-size:.72rem">' + docHint(chi) + '</div>'
+    + '</div>';
+}
+function docBoxFronteRetro(chi, opts){
+  opts = opts || {};
+  const sc = opts.scanner
+    ? ' <button type="button" class="btn-link" style="font-weight:600;font-size:.76rem" onclick="SCANNER.apri(\'doc\',\'' + chi + '\')">' + (typeof scLabel === 'function' ? scLabel('', 'Carica il documento') : 'Carica il documento') + '</button>'
+    : '';
+  return '<div style="margin-top:12px;font-size:.84rem;font-weight:700;color:var(--ink,#12203a)">Documento <b>fronte e retro</b>'
+    + '<span style="font-weight:600;color:var(--muted)"> — foto o PDF</span>' + sc + '</div>'
+    + '<div class="doc-fr">' + docSlot(chi, 'Fronte') + docSlot(chi + 'Retro', 'Retro') + '</div>'
+    + '<div class="hint" style="margin-top:5px;font-size:.72rem;line-height:1.3">Serve la pagina con la <b>foto</b> e quella con i <b>dati</b>. Vanno bene anche due foto fatte col telefono: tocca il riquadro e scegli «Fotocamera».</div>';
 }
 /* nota 78: bollette caricate nel wizard (se il cliente non le ha caricate prima):
    stesso meccanismo del documento, partono come allegato all'email ufficio */
@@ -8130,11 +8189,7 @@ function docAzBlocco(){
       '" placeholder="Es. COMUNE DI VICENZA" oninput="state.ordine.intestatario.docEnte=this.value.toUpperCase()"></div>' +
     '<div><label class="fl" for="az_docData">Data di rilascio</label><input id="az_docData" value="' + ordEsc(i.docData) +
       '" placeholder="GG/MM/AAAA" oninput="state.ordine.intestatario.docData=this.value"></div></div>' +
-    '<div class="dropzone" style="padding:16px;margin-top:12px" onclick="document.getElementById(\'oDocFileW\').click()">' +
-      '<div class="icon">📎</div><strong>Allega foto o PDF del documento (consigliato)</strong>' +
-      '<span>Se ce l\'hai qui, meglio: parte subito con la pratica.</span></div>' +
-    '<input id="oDocFileW" type="file" accept="image/*,application/pdf" style="display:none" onchange="onDocFile(this,\'doc\')">' +
-    '<div class="hint" id="oDocFileHint">' + docHint('doc') + '</div>' +
+    docBoxFronteRetro('doc') +
     (docIdentitaMeta('doc') ? '' : '<div class="alert info" style="margin-top:8px;text-align:center">📎 <b>Non ce l\'hai ora? Nessun problema.</b> ' +
       'Quando ti arriva l\'email con il contratto (o la check list con il riepilogo dei dati), <b>rispondi allegando il documento del legale rappresentante</b>: ci serve per il fornitore.</div>');
 }
@@ -8168,7 +8223,7 @@ async function docIdentitaAllegati(){
   const out = [];
   try{
     const df = window.__DOC_FILES || {};
-    for(const chi of ['doc2', 'doc']){
+    for(const chi of ['doc', 'docRetro', 'doc2', 'doc2Retro']){
       const f = df[chi];
       const m = docIdentitaMeta(chi);
       if(!f || !m) continue;
@@ -8179,9 +8234,12 @@ async function docIdentitaAllegati(){
         rd.readAsDataURL(f);
       });
       if(!b64) continue;
-      const cog = chi === 'doc2' ? ((state.ordine.intestatario2 || {}).cognome || '2-intestatario') : ((state.ordine.intestatario || {}).cognome || '');
+      const seconda = (chi === 'doc2' || chi === 'doc2Retro');
+      const cog = seconda ? ((state.ordine.intestatario2 || {}).cognome || '2-intestatario') : ((state.ordine.intestatario || {}).cognome || '');
       const ext = /pdf/i.test(m.mime || '') ? '.pdf' : (((m.mime || 'image/jpeg').split('/')[1] || 'jpg').replace('jpeg', 'jpg'));
-      out.push({ nome: 'DOC-ID-' + String(cog || '').toLowerCase().replace(/\s/g, '-') + (chi === 'doc2' ? '-2' : '') + '.' + ext, mime: m.mime, base64: b64 });
+      /* nota 268: il retro viaggia come secondo allegato, con suffisso -RETRO */
+      const retro = /Retro$/.test(chi) ? '-RETRO' : '';
+      out.push({ nome: 'DOC-ID-' + String(cog || '').toLowerCase().replace(/\s/g, '-') + (seconda ? '-2' : '') + retro + '.' + ext, mime: m.mime, base64: b64 });
     }
   } catch(e){ console.log('Doc d\'identità non allegato (' + ((e && e.message) || e).slice(0, 60) + ')'); }
   return out;
@@ -8288,9 +8346,7 @@ function guidaSteps(){
     domanda:'Tipo, numero, ente e data di rilascio: servono al fornitore per intestare il contratto (modulo PDA).',
     hint:'Puoi allegare il documento qui o mandarlo dopo per email.',
     html: () => '<div class="doc-grid"><div><label class="fl">Tipo</label><select onchange="state.ordine.intestatario.docTipo=this.value"><option value="">Tipo...</option><option value="CI" ' + (i.docTipo==='CI'?'selected':'') + '>Carta d\'identità</option><option value="PATENTE" ' + (i.docTipo==='PATENTE'?'selected':'') + '>Patente</option></select></div><div><label class="fl">N.° documento</label><input value="' + ordEsc(i.docNumero) + '" oninput="state.ordine.intestatario.docNumero=this.value.toUpperCase()"></div><div><label class="fl">Rilasciato da</label><input value="' + ordEsc(i.docEnte) + '" placeholder="Es. COMUNE DI MILANO" oninput="state.ordine.intestatario.docEnte=this.value.toUpperCase()"></div><div><label class="fl">Data di rilascio</label><input value="' + ordEsc(i.docData) + '" placeholder="GG/MM/AAAA" oninput="state.ordine.intestatario.docData=this.value"></div></div>'
-      + '<div class="dropzone" style="padding:16px;margin-top:12px" onclick="document.getElementById(\'oDocFileW\').click()"><div class="icon">🪪</div><strong>Allega foto o PDF del documento (facoltativo)</strong><span>Se ce l\'hai qui, meglio: parte subito con la pratica.</span></div>'
-      + '<input id="oDocFileW" type="file" accept="image/*,application/pdf" style="display:none" onchange="onDocFile(this,\'doc\')">'
-      + '<div class="hint" id="oDocFileHint">' + docHint('doc') + '</div>'
+      + docBoxFronteRetro('doc')
       + (docIdentitaMeta('doc') ? '' : '<div class="alert info" style="margin-top:8px;text-align:center">📋 <b>Non ce l\'hai ora? Nessun problema.</b> Quando ti arriva l\'email del contratto, <b>rispondici allegando il documento d\'identità</b>: ci serve per il fornitore.</div>')
       + '<div class="alert info" style="margin-top:8px;text-align:center">📄 Se il gestore lo chiede, ti chiederemo l\'invio di una <b>bolletta intestata a te</b> in cui si vedano chiaramente <b>nome e cognome dell\'intestatario</b> e l\'<b>indirizzo di fornitura</b> (quello dove hai scelto l\'offerta).</div>',
     valida: () => {
@@ -8333,9 +8389,7 @@ function guidaSteps(){
         domanda:'Tipo, numero, ente e data di rilascio del suo documento.',
         hint:'',
         html: () => '<div class="doc-grid"><div><label class="fl">Tipo</label><select onchange="state.ordine.intestatario2.docTipo=this.value"><option value="">Tipo...</option><option value="CI" ' + (i2.docTipo==='CI'?'selected':'') + '>Carta d\'identità</option><option value="PATENTE" ' + (i2.docTipo==='PATENTE'?'selected':'') + '>Patente</option></select></div><div><label class="fl">N.° documento</label><input value="' + ordEsc(i2.docNumero) + '" oninput="state.ordine.intestatario2.docNumero=this.value.toUpperCase()"></div><div><label class="fl">Rilasciato da</label><input value="' + ordEsc(i2.docEnte) + '" oninput="state.ordine.intestatario2.docEnte=this.value.toUpperCase()"></div><div><label class="fl">Data di rilascio</label><input value="' + ordEsc(i2.docData) + '" placeholder="GG/MM/AAAA" oninput="state.ordine.intestatario2.docData=this.value"></div></div>'
-      + '<div class="dropzone" style="padding:16px;margin-top:12px" onclick="document.getElementById(\'oDocFileW2\').click()"><div class="icon">🪪</div><strong>Allega foto o PDF del suo documento (facoltativo)</strong><span>Se ce l\'hai qui, meglio: parte subito con la pratica.</span></div>'
-      + '<input id="oDocFileW2" type="file" accept="image/*,application/pdf" style="display:none" onchange="onDocFile(this,\'doc2\')">'
-      + '<div class="hint" id="oDocFile2Hint">' + docHint('doc2') + '</div>'
+      + docBoxFronteRetro('doc2')
       + (docIdentitaMeta('doc2') ? '' : '<div class="alert info" style="margin-top:8px;text-align:center">📋 <b>Non ce l\'hai ora? Nessun problema.</b> Quando ti arriva l\'email del contratto, <b>rispondici allegando anche il SUO documento d\'identità</b>: ci serve per il fornitore.</div>'),
         valida: () => {
           if(!i2.docTipo) return 'Documento d\'identità della 2ª persona mancante (contratto GAS).';
@@ -8616,9 +8670,7 @@ function vOrdine(){
         <input id="oDocData" value="${ordEsc(i.docData)}" placeholder="GG/MM/AAAA" oninput="state.ordine.intestatario.docData=this.value"></div>
     </div>
     <div class="hint" style="margin-top:-6px">Il documento serve al fornitore per intestare il contratto (modulo PDA cartaceo).</div>
-    <div class="field"><label class="fl" for="oDocFile">Foto o PDF del documento d'identità <button type="button" class="btn-link" style="font-weight:600" onclick="SCANNER.apri('doc','doc')">${scLabel('', 'Carica il documento')}</button></label>
-    <input id="oDocFile" type="file" accept="image/*,application/pdf" onchange="onDocFile(this,'doc')">
-    <div class="hint" id="oDocFileHint">${docHint('doc')}</div></div>
+    ${docBoxFronteRetro('doc', { scanner: true })}
     ${state.utenza !== 'luce' ? `
     <label style="display:flex;align-items:center;gap:10px;margin:10px 0;cursor:pointer"><input type="checkbox" ${state.ordine.dual ? 'checked' : ''} onchange="forzaDual(this.checked)"><span>Il <b>gas</b> è intestato a un'altra persona: servono <b>2 contratti</b> (uno per la luce, uno per il gas)</span></label>
     ` : ''}
@@ -8651,9 +8703,7 @@ function vOrdine(){
         <input id="o2DocData" value="${ordEsc(state.ordine.intestatario2.docData)}" placeholder="GG/MM/AAAA" oninput="state.ordine.intestatario2.docData=this.value"></div>
     </div>
     <div class="hint" style="margin-top:-6px">Al termine riceverai 2 moduli PDA da firmare: uno per la luce, uno per il gas.</div>
-    <div class="field"><label class="fl" for="oDocFile2">Foto o PDF del documento d'identità (2ª persona) <button type="button" class="btn-link" style="font-weight:600" onclick="SCANNER.apri('doc','doc2')">${scLabel('', 'Carica il documento')}</button></label>
-    <input id="oDocFile2" type="file" accept="image/*,application/pdf" onchange="onDocFile(this,'doc2')">
-    <div class="hint" id="oDocFile2Hint">${docHint('doc2')}</div></div>
+    ${docBoxFronteRetro('doc2', { scanner: true })}
     ` : ''}
     <div class="field"><label class="fl" for="oTi">Nell'alloggio in cui vivi sei...?</label>
       <select id="oTi" onchange="state.ordine.intestatario.titolarita=this.value">
@@ -12259,7 +12309,7 @@ function totVisibili(){var n=0,id;for(id in LBL){if(visibile(id))n++;}return n;}
 function norma(s){return String(s||'').replace(/\s+/g,' ').trim();}
 
 /* ---------- barra di progresso ---------- */
-var bar=null,barPct=null,barMis=null,ultimoPct={};
+var bar=null,barPct=null,barMis=null;
 function prontaBar(){
  if(bar)return;
  bar=document.createElement('div');bar.id='aiProgBar';
@@ -12279,23 +12329,19 @@ function renderBar(){
  if(!bar) prontaBar();
  var miss=mancanti(), tot=totVisibili();
  var pct=tot?Math.round(((tot-miss.length)/tot)*100):100;
+ /* nota 267: quando i campi sono tutti pieni la barra non dice niente di utile:
+    prima compariva un badge a 100% con la scritta dedicata appena si compilava.
+    Ora sparisce; resta solo quando manca qualcosa da compilare. */
+ if(pct>=100){ if(bar.style.display!=='none'){ bar.style.display='none'; } barPrev.chiave=''; return; }
  var nPasso=(view()==='ordine')?'Dati personali':((view()==='ordine2')?'Dati fornitura':'Pagamento');
  var key=view()+'|'+pct+'|'+miss.join(',');
  if(key===barPrev.chiave){ return; }
  barPrev.chiave=key;
- if(pct>=100){
-  set_nodo(barPct,'\u2713 100\u0025');
-  var t100=nPasso+' completi \u2013 si passa oltre!';
-  set_nodo(barMis,t100);
-  if((ultimoPct[view()]||0)<100){ try{ toast('\ud83c\udf89 '+nPasso+' completi: continua cos\u00ec!'); }catch(e){} }
- } else {
-  var nomi=miss.map(function(id){ return LBL[id]; });
-  set_nodo(barPct, pct+'\u0025');
-  var prima=nomi.slice(0,2).join(', ');
-  var resto=nomi.length-2;
-  set_nodo(barMis, 'Manca '+(nomi.length===1?'solo ':'')+prima+(resto>0?' e altri '+resto:'')+' \u2013 ci siamo quasi!');
- }
- ultimoPct[view()]=pct;
+ var nomi=miss.map(function(id){ return LBL[id]; });
+ set_nodo(barPct, pct+'%');
+ var prima=nomi.slice(0,2).join(', ');
+ var resto=nomi.length-2;
+ set_nodo(barMis, 'Manca '+(nomi.length===1?'solo ':'')+prima+(resto>0?' e altri '+resto:'')+' - ci siamo quasi!');
  if(bar.style.display!=='flex'){ bar.style.display='flex'; }
 }
 
