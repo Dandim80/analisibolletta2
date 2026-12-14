@@ -7363,7 +7363,9 @@ async function inviaViaGoogle(oggetto, corpo, dest, extra){
     const payload = { oggetto: oggetto.slice(0, 160), corpo: corpo.slice(0, 20000) };
     if(dest) payload.dest = dest;
     { const r0 = rifAttuale(); if(r0) payload.rif = r0; }   // censimento passaparola: chi ha condiviso il link
-    try{ if(!dest) payload.bollette = await allegatiBollette(); } catch{}
+    /* nota 270: le bollette vanno allegate anche alla mail del cliente con l'ufficio
+       in copia (PDA/check-list): servono al gestore e a noi per il controllo dati */
+    try{ payload.bollette = await allegatiBollette(); } catch{}
     if(extra) Object.assign(payload, extra);   // meta prenotazione (data/fascia/nome): salvarlo lato Google
     /* allegatiExtra: file generati (es. PDA compilato) — verso ufficio si aggiungono
        alle bollette; verso il cliente (riepilogo) viaggiano come campo dedicato */
@@ -8190,8 +8192,7 @@ function docAzBlocco(){
     '<div><label class="fl" for="az_docData">Data di rilascio</label><input id="az_docData" value="' + ordEsc(i.docData) +
       '" placeholder="GG/MM/AAAA" oninput="state.ordine.intestatario.docData=this.value"></div></div>' +
     docBoxFronteRetro('doc') +
-    (docIdentitaMeta('doc') ? '' : '<div class="alert info" style="margin-top:8px;text-align:center">📎 <b>Non ce l\'hai ora? Nessun problema.</b> ' +
-      'Quando ti arriva l\'email con il contratto (o la check list con il riepilogo dei dati), <b>rispondi allegando il documento del legale rappresentante</b>: ci serve per il fornitore.</div>');
+    (docIdentitaMeta('doc') ? '' : '<div class="alert info" style="margin-top:8px;text-align:center">📎 <b>Fai 2 foto col tuo cellulare</b> oppure allega il PDF: serve il documento del legale rappresentante.</div>');
 }
 function docAzErrore(){
   const i = state.ordine.intestatario || {};
@@ -8290,6 +8291,64 @@ function guidaPay(m){ state.ordine.pay.modalita = m; render('ordine'); }
 function guidaTitolare(v){ state.ordine.pay.titolareConto = v; render('ordine'); }
 function guidaUtenza(v){ state.utenza = v; guidaVai(guidaInit().passo + 1); }
 
+/* nota 270: bollette per il controllo dati — si chiedono SOLO le materie che
+   l'offerta richiede e per cui non abbiamo già una bolletta riconosciuta. */
+function bolLettaRiconosciuta(m){
+  const a = state.analisi || {};
+  const x = a[m];
+  if(!x || x.stima_medi) return false;
+  return !!(x.consumo_anno || x.prezzo_attuale_kwh || x.prezzo_attuale_smc || x.pod || x.pdr);
+}
+function bolGiaAllegata(m){
+  try{
+    if(((state.files || {})[m] || []).length) return true;
+    if((window.__BOL_FILES || {})[m]) return true;
+  }catch(e){}
+  return false;
+}
+function bolMancanti(){
+  const mat = guidaMaterie();
+  const out = [];
+  if(mat.usaL && !bolLettaRiconosciuta('luce') && !bolGiaAllegata('luce')) out.push('luce');
+  if(mat.usaG && !bolLettaRiconosciuta('gas') && !bolGiaAllegata('gas')) out.push('gas');
+  return out;
+}
+function bolCheckFile(inp, m){
+  const f = inp && inp.files && inp.files[0];
+  if(!f) return;
+  state.files = state.files || { luce: [], gas: [] };
+  state.files[m] = state.files[m] || [];
+  state.files[m].push(f);
+  try{
+    window.__BOL_PREV = window.__BOL_PREV || {};
+    if(window.__BOL_PREV[m]) URL.revokeObjectURL(window.__BOL_PREV[m]);
+    window.__BOL_PREV[m] = /^image\//i.test(f.type || '') ? URL.createObjectURL(f) : '';
+  }catch(e){}
+  render(VIEW);
+}
+function bolCheckBox(){
+  const manc = bolMancanti();
+  if(!manc.length) return '';
+  const slot = m => {
+    const arr = (state.files || {})[m] || [];
+    const f = arr[arr.length - 1];
+    const prev = f && (window.__BOL_PREV || {})[m];
+    const ante = f
+      ? (prev ? '<img src="' + prev + '" style="max-height:90px;border-radius:6px;display:block;margin:4px auto">'
+              : '<div style="font-size:.74rem;color:#41594f;margin-top:4px">PDF allegato</div>')
+      : '';
+    return '<div style="flex:1 1 220px;min-width:0;border:2px dashed #b9c5d6;border-radius:10px;padding:8px;text-align:center'
+      + (f ? ';border-color:#0d7a3f;border-style:solid;background:#eefaf2' : '') + '">'
+      + '<div style="font-weight:800;font-size:.78rem">' + (m === 'luce' ? '⚡ Bolletta luce' : '🔥 Bolletta gas') + '</div>'
+      + ante
+      + '<label class="btn-link" style="display:inline-block;margin-top:4px;font-size:.78rem;cursor:pointer">'
+      + (f ? 'Sostituisci' : '📷 Foto o PDF')
+      + '<input type="file" accept="image/*,application/pdf" style="display:none" onchange="bolCheckFile(this,\'' + m + '\')"></label>'
+      + (f ? '<div style="font-size:.68rem;color:#41594f;overflow-wrap:anywhere">' + escapeHtml(f.name) + '</div>' : '')
+      + '</div>';
+  };
+  return '<div style="display:flex;gap:10px;flex-wrap:wrap">' + manc.map(slot).join('') + '</div>';
+}
 function guidaSteps(){
   const i = state.ordine.intestatario;
   const f = state.ordine.fornitura;
@@ -8347,8 +8406,7 @@ function guidaSteps(){
     hint:'Puoi allegare il documento qui o mandarlo dopo per email.',
     html: () => '<div class="doc-grid"><div><label class="fl">Tipo</label><select onchange="state.ordine.intestatario.docTipo=this.value"><option value="">Tipo...</option><option value="CI" ' + (i.docTipo==='CI'?'selected':'') + '>Carta d\'identità</option><option value="PATENTE" ' + (i.docTipo==='PATENTE'?'selected':'') + '>Patente</option></select></div><div><label class="fl">N.° documento</label><input value="' + ordEsc(i.docNumero) + '" oninput="state.ordine.intestatario.docNumero=this.value.toUpperCase()"></div><div><label class="fl">Rilasciato da</label><input value="' + ordEsc(i.docEnte) + '" placeholder="Es. COMUNE DI MILANO" oninput="state.ordine.intestatario.docEnte=this.value.toUpperCase()"></div><div><label class="fl">Data di rilascio</label><input value="' + ordEsc(i.docData) + '" placeholder="GG/MM/AAAA" oninput="state.ordine.intestatario.docData=this.value"></div></div>'
       + docBoxFronteRetro('doc')
-      + (docIdentitaMeta('doc') ? '' : '<div class="alert info" style="margin-top:8px;text-align:center">📋 <b>Non ce l\'hai ora? Nessun problema.</b> Quando ti arriva l\'email del contratto, <b>rispondici allegando il documento d\'identità</b>: ci serve per il fornitore.</div>')
-      + '<div class="alert info" style="margin-top:8px;text-align:center">📄 Se il gestore lo chiede, ti chiederemo l\'invio di una <b>bolletta intestata a te</b> in cui si vedano chiaramente <b>nome e cognome dell\'intestatario</b> e l\'<b>indirizzo di fornitura</b> (quello dove hai scelto l\'offerta).</div>',
+      + (docIdentitaMeta('doc') ? '' : '<div class="alert info" style="margin-top:8px;text-align:center">📋 <b>Fai 2 foto col tuo cellulare</b> oppure allega il PDF: servono per il fornitore.</div>'),
     valida: () => {
       if(!i.docTipo) return 'Dimmi il tipo di documento d\'identità (serve per intestare il contratto).';
       if(!i.docNumero) return 'Scrivi il numero del documento d\'identità.';
@@ -8390,7 +8448,7 @@ function guidaSteps(){
         hint:'',
         html: () => '<div class="doc-grid"><div><label class="fl">Tipo</label><select onchange="state.ordine.intestatario2.docTipo=this.value"><option value="">Tipo...</option><option value="CI" ' + (i2.docTipo==='CI'?'selected':'') + '>Carta d\'identità</option><option value="PATENTE" ' + (i2.docTipo==='PATENTE'?'selected':'') + '>Patente</option></select></div><div><label class="fl">N.° documento</label><input value="' + ordEsc(i2.docNumero) + '" oninput="state.ordine.intestatario2.docNumero=this.value.toUpperCase()"></div><div><label class="fl">Rilasciato da</label><input value="' + ordEsc(i2.docEnte) + '" oninput="state.ordine.intestatario2.docEnte=this.value.toUpperCase()"></div><div><label class="fl">Data di rilascio</label><input value="' + ordEsc(i2.docData) + '" placeholder="GG/MM/AAAA" oninput="state.ordine.intestatario2.docData=this.value"></div></div>'
       + docBoxFronteRetro('doc2')
-      + (docIdentitaMeta('doc2') ? '' : '<div class="alert info" style="margin-top:8px;text-align:center">📋 <b>Non ce l\'hai ora? Nessun problema.</b> Quando ti arriva l\'email del contratto, <b>rispondici allegando anche il SUO documento d\'identità</b>: ci serve per il fornitore.</div>'),
+      + (docIdentitaMeta('doc2') ? '' : '<div class="alert info" style="margin-top:8px;text-align:center">📋 <b>Fai 2 foto col tuo cellulare</b> oppure allega il PDF: serve anche il documento della seconda persona.</div>'),
         valida: () => {
           if(!i2.docTipo) return 'Documento d\'identità della 2ª persona mancante (contratto GAS).';
           if(!i2.docNumero) return 'Numero documento della 2ª persona mancante (contratto GAS).';
@@ -8427,6 +8485,19 @@ function guidaSteps(){
       if(f.residente === 'no' && (!f.comuneRes || !f.indirizzoRes)) return 'Con residenza diversa servono comune e indirizzo di residenza.';
       return '';
     } });
+  /* nota 270: bollette per il controllo dati, chieste QUI (dopo l'indirizzo di
+     fornitura) e solo per le materie senza bolletta già letta o allegata. */
+  const bManc = bolMancanti();
+  if(bManc.length){
+    st.push({ id:'bollette-check', titolo:'Le bollette per il controllo dati',
+      domanda:'Serve la bolletta <b>intestata a te</b> con nome e indirizzo di fornitura'
+        + (bManc.length > 1 ? ' (una per la luce e una per il gas)' : '')
+        + ': la chiedono i gestori e serve a noi per controllare che i dati siano giusti.'
+        + (dual ? ' Con intestatari diversi servono due pratiche: una bolletta per ciascuna fornitura.' : ''),
+      hint:'Puoi allegarla adesso (foto o PDF). Se ce l\'hai solo dopo, prosegui: la chiederemo via email.',
+      html: () => bolCheckBox(),
+      valida: () => '' });
+  }
   if(mat.usaL){
     st.push({ id:'luce', titolo:'Dati della fornitura LUCE',
       domanda:'Fornitore attuale e POD: il POD inizia con "IT" ed è sulla bolletta.',
