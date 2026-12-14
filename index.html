@@ -106,15 +106,12 @@ button{font-family:inherit}
 .topbar{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--border)}
 .topbar-inner{max-width:920px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;justify-content:space-between}
 .brand{display:flex;align-items:center;gap:16px;font-weight:800;font-size:1.2rem;color:var(--primary);cursor:pointer;font-family:var(--font-display);letter-spacing:-.01em}
-.brand-logo{display:inline-flex;align-items:center;background:#102a62;border-radius:10px;padding:5px 10px;line-height:0}
-.brand-logo img{height:30px;width:auto;display:block}
-@media(max-width:700px){.brand-logo{padding:4px 8px;border-radius:9px}.brand-logo img{height:22px}}
-/* tagline home in topbar: effetto macchina da scrivere (testo scritto dallo script sotto la topbar) */
-.tagline{flex:1;text-align:center;font-weight:800;font-size:clamp(.95rem,2vw,1.25rem);color:var(--primary);font-family:var(--font-display);letter-spacing:-.01em;white-space:nowrap;overflow:hidden;min-width:0}
-.tagline .caret{display:inline-block;width:2px;height:1em;background:currentColor;margin-left:2px;vertical-align:-.12em;animation:blink .7s step-end infinite}
-@keyframes blink{50%{opacity:0}}
-@media(max-width:640px){.tagline{font-size:.82rem}}
-@media(max-width:480px){.topbar-inner{flex-wrap:wrap}.tagline{order:3;width:100%;margin-top:2px}}
+.brand-logo{display:inline-flex;align-items:center;background:transparent;padding:0;border-radius:0;line-height:0}
+.brand-logo img{height:44px;width:auto;display:block}
+.topbar{background:#102a62;border-bottom:1px solid rgba(255,255,255,.15)}
+.topbar .btn-link{color:#dbe7f7}
+.topbar .btn-link:hover{color:#fff}
+@media(max-width:700px){.brand-logo img{height:30px}}
 
 .steps{display:flex;gap:6px;margin:22px 0 8px;align-items:center}
 .step-dot{height:8px;flex:1;border-radius:99px;background:#dde4ef;transition:background .3s}
