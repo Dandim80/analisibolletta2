@@ -7106,6 +7106,42 @@ function linkRifCorrente(){
   const cell = ((document.getElementById('ppCell') || {}).value || '').replace(/[^0-9]/g, '');
   return linkRif(cell);
 }
+/* nota 272: alla fine della pratica il cliente ha giá dato nome, cellulare ed email:
+   gli prepariamo SUBITO il suo link personale verificato, senza farglielo creare
+   nella pagina Invita. Niente cellulare → nessun link (si usa la riga generica). */
+async function ppLinkCliente(){
+  try{
+    const ord = state.ordine || {};
+    const it = ord.intestatario || {};
+    const az = ord.azienda || {};
+    const dt = state.dati || {};
+    const chiave = rifChiave(it.telefono || dt.cell || az.telefono || '');
+    if(!chiave) return '';
+    const nome = String(((it.nome || '') + ' ' + (it.cognome || '')).trim() || dt.nome || az.ragione || '').slice(0, 60);
+    const email = String(it.email || az.email || dt.email || '').trim();
+    const salv = ppLinkSalvato(chiave);
+    let v = (salv && salv.v) ? salv.v : '';
+    if(!v){
+      try{
+        const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        const to = ctrl ? setTimeout(function(){ try{ ctrl.abort(); }catch(e){} }, 4000) : null;
+        const r = await fetch(GOOGLE_SCRIPT_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain' },
+          body: JSON.stringify({ mode: 'rif_nuovo', nome: nome, cell: chiave, email: email }),
+          signal: ctrl ? ctrl.signal : undefined
+        });
+        if(to) clearTimeout(to);
+        const j = await r.json();
+        if(j && j.ok && j.v){
+          v = j.v;
+          try{ localStorage.setItem('ddm_pp_link', JSON.stringify({ cell: chiave, nome: nome, v: v, ts: Date.now() })); }catch(e){}
+        }
+      }catch(e){ /* Google non risponde: link senza token, resta censito */ }
+    }
+    return SITO_URL + '?rif=' + chiave + (v ? '&v=' + v : '') + '&n=' + SITO_VER;
+  }catch(e){ return ''; }
+}
 function rifAggiorna(){
   const i = document.getElementById('ppLinkRif');
   if(!i) return;
@@ -7599,6 +7635,18 @@ function ppRigaEmail(){
     return '💡 Questo servizio ti è stato consigliato: se vuoi farlo conoscere a tua volta, condividi questo link → ' + l + ' — per ogni amico che diventa cliente ci sono 20 € di bonus Amazon (fino a 500 €).';
   }
   return '💡 Conosci amici o parenti a cui può interessare? Condividi il servizio: ' + SITO_URL + ' — per ogni amico che diventa cliente ricevi 20 € di bonus Amazon (fino a 500 €).';
+}
+/* nota 272: riga passaparola con il link GIÀ PRONTO del cliente (creato da
+   ppLinkCliente con il suo cellulare): basta inoltrarla, non deve fare nulla.
+   Se il link non c'è (cliente senza cellulare o Google irraggiungibile) si
+   torna alla riga generica di ppRigaEmail(). */
+function ppBloccoCliente(link){
+  const l = String(link || '').trim();
+  if(!l) return ppRigaEmail();
+  return '🎁 Un favore, se ti sei trovato bene\n'
+    + 'Fai conoscere PagoTroppo a chi vuoi: questo è il TUO link personale, basta inoltrarlo (WhatsApp, email, dove preferisci).\n'
+    + l + '\n'
+    + 'Per ogni amico, parente o collega che diventa cliente risparmiando ricevi un Buono Amazon da 20 € (fino a 500 €).';
 }
 
 /* nota 251: `emailOffertaSingola` rimossa insieme al pulsante «📧 Ricevi la scheda
@@ -9424,6 +9472,10 @@ async function ordGenera(){
   /* nota 133: il cliente riceve SEMPRE una email (prima solo se c'era la PDA da firmare):
      con la PDA arriva il modulo da firmare, senza PDA arriva la copia della richiesta con
      il riepilogo e cosa succede adesso. */
+  /* nota 272: prima di comporre l'email creo (o recupero) il link personale
+     del cliente con il suo cellulare: così il passaparola arriva GIÀ PRONTO. */
+  let ppLinkCli = '';
+  if(state.cliente !== 'azienda'){ try{ ppLinkCli = await ppLinkCliente(); }catch(e){ ppLinkCli = ''; } }
   if(inviata && emailCliente){
     const corpoCliente = pdaB64
       ? ('Ciao,\n\n'
@@ -9433,13 +9485,13 @@ async function ordGenera(){
       + '3) Rispondi a QUESTA email allegando ' + ((state.ordine.docIdentita || {}).doc ? '' : 'il documento d\'identità e ') + 'il' + (pdaB64.length > 1 ? 'i 2 moduli' : 'l modulo') + ' firmat' + (pdaB64.length > 1 ? 'i' : 'o') + '\n\n'
       + (manUff.length ? '\n\n\u26a0\ufe0f Per completare la pratica ci serve anche: ' + manUff.join(', ') + '. Rispondi a QUESTA email allegando ci\u00f2 che manca.\n\n' : '')
       + 'Se qualcosa non torna in linea, ci sentiamo in call o rispondendo a questa email.\n\n'
-      + ppRigaEmail())
+      + ppBloccoCliente(ppLinkCli))
       : ('Ciao,\n\n'
       + 'abbiamo ricevuto la tua richiesta per ' + (state.offertaScelta || 'il controllo bollette') + ': i dati sono già arrivati all\'ufficio, che prepara il contratto con il gestore.\n\n'
       + 'Riepilogo di quello che hai inviato:\n' + String(txt).slice(0, 4000) + '\n\n'
       /* nota 146f: con la checklist allegata il cliente deve sapere cosa farne */
       + ((pdaAllegato && pdaAllegato.length) ? 'In allegato trovi la checklist con i tuoi dati: stampala, firmala e rispediscila rispondendo a questa email.\n\n' : 'Non devi fare altro adesso: ti scriviamo noi con il modulo da firmare o da confermare.\n\n')
-      + ppRigaEmail());
+      + ppBloccoCliente(ppLinkCli));
     const oggettoCliente = pdaB64
       ? ('[FIRMA] Modulo di richiesta compilato — ' + (state.offertaScelta || ''))
       : ('[RICHIESTA] ' + (state.offertaScelta || 'controllo bollette') + ' — DDM Soluzioni');
@@ -9490,6 +9542,15 @@ async function ordGenera(){
       <p class="sub" style="margin-bottom:0">La richiesta è arrivata all'ufficio con i dati e le bollette allegate: prepariamo il contratto col gestore e ti arriva da firmare o confermare via email.</p>
       ${pdaErr ? '<div class="hint" style="margin-top:8px">Modulo non allegato automaticamente — motivo: ' + ordEsc(pdaErr) + '</div>' : ''}
       `}
+      ${ppLinkCli ? `<div class="alert info" style="margin-top:14px;text-align:center">
+        <b>🎁 Fai conoscere PagoTroppo</b><br>
+        <span style="font-size:.86rem">Il tuo link personale è pronto e te l'abbiamo mandato anche via email: inoltralo a chi vuoi (WhatsApp, email, dove preferisci). Per ogni amico, parente o collega che diventa cliente risparmiando ricevi un Buono Amazon da 20 € (fino a 500 €).</span>
+        <input readonly value="${ordEsc(ppLinkCli)}" onclick="this.select()" style="width:100%;margin-top:8px;padding:9px 10px;border:1px solid #cfd8e6;border-radius:8px;font-size:.8rem;background:#fff">
+        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px">
+          <button class="btn btn-ghost" style="width:auto;padding:8px 14px;font-size:.84rem" onclick="try{navigator.clipboard.writeText('${ordEsc(ppLinkCli)}');toast('Link copiato');}catch(e){toast('Copia non riuscita: selezionalo e copialo')}">📋 Copia il link</button>
+          <button class="btn btn-ghost" style="width:auto;padding:8px 14px;font-size:.84rem" onclick="window.open('https://wa.me/?text=' + encodeURIComponent('${ordEsc(ppLinkCli)}'), '_blank')">💬 Invia su WhatsApp</button>
+        </div>
+      </div>` : ''}
       <div style="display:flex;gap:10px;margin-top:14px">
         ${!inviata ? `<button class="btn btn-ghost" style="flex:1" onclick="apriEmailRiepilogo(window.__ordOggetto, window.__ordTxt)">Invia manualmente via email</button>` : ''}
         <button class="btn btn-primary" style="flex:1;white-space:normal" onclick="go('invita')">🎁 Passaparola: fino a 500 € di buoni Amazon — condividi lo strumento</button>
