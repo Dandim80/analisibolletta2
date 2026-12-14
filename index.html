@@ -5338,16 +5338,15 @@ function stimaTestata(){
   const ind = a.indicativo ? (a.cliente || 'privato') : '';
   const subTxt = ind === 'azienda'
     ? 'Stima preliminare sui consumi che hai inserito: se non tornano, li correggi nella richiesta.'
-    : ind
-      ? 'Stima preliminare sui consumi medi di una famiglia: con la tua bolletta vera la stima si aggiusta da sola.'
-      : 'Calcolata sui dati della tua bolletta e sulle condizioni in essere dei gestori. Si conferma prima della firma.';
+    : 'Calcolata sui dati della tua bolletta e sulle condizioni in essere dei gestori. Si conferma prima della firma.';
   return `
     <div class="v6-analisi-head" style="position:relative">
     <h1 class="title v6-solo-pc">La tua analisi preliminare</h1>
     ${(state.storia && state.storia.length) ? '<button class="btn-back-top" onclick="goBack()">← Torna indietro</button>' : ''}
   </div>
     ${(ind && ind !== 'azienda')
-      ? `<div class="stima-avviso">📊 <b>Stima preliminare</b> sui consumi medi di una famiglia: con la tua bolletta vera la stima si aggiusta da sola.</div>`
+      ? `${'' /* nota 265: l'avviso «📊 Stima preliminare…» è stato spostato sotto il
+           badge «🏆 La migliore per te in questo momento», subito prima della prima card. */}`
       : `<p class="sub">${subTxt}</p>`}
     ${invitoMateriaMancante()}
   `;
@@ -6010,7 +6009,9 @@ function vOfferte(){
   <div class="anim">
     <p class="sub">${subOfferte}</p>
     ${pool.nota ? `<div class="alert info">${pool.nota}</div>` : ''}
-    ${state.offertaScelta ? `<div class="alert info">✅ Offerta selezionata: <b>${ordEsc(state.offertaScelta)}</b>${state.offertaSceltaCte ? ' — <span style="font-size:.8rem">' + ordEsc(state.offertaSceltaCte) + '</span>' : ''}. La card completa è nella lista qui sotto, evidenziata con il badge <b>✅ La tua scelta</b>: i suoi bottoni <b>riprendono la richiesta da dove l'hai lasciata</b>, senza perdere i dati già compilati.</div>` : ''}
+    ${'' /* nota 264: via il banner «✅ Offerta selezionata: … La card completa è nella lista qui sotto…»:
+         era ripetitivo. La card scelta resta evidenziata dal badge «✅ La tua scelta» e il suo
+         pulsante dice già «▶ Continua la richiesta da dove l'hai lasciata». */}
 
     ${nessunaConveniente ? `<div class="alert info">Con le condizioni lette dalla tua bolletta <b>nessuna offerta è più conveniente</b>: te le mostro comunque in ordine di risparmio, come riferimento. Il consulente può valutare altre strade in call.</div>` : ''}
     ${list.length === 0 ? `<div class="alert info">Le offerte si stanno aggiornando. Prenota comunque la call: il consulente ti leggerà le condizioni del giorno.</div>` : ''}
@@ -6035,6 +6036,8 @@ ${list.map((o,ix)=>{
         && (cEff === '' ? normGest(state.ordine.gest) === normGest(gEff) : String(state.ordine.cte || '') === cEff);
       return `
     ${best ? '<div style="margin:18px 0 8px;text-align:center"><span class="badge badge-migliore" style="background:var(--success);color:var(--primary-ink);font-weight:800;box-shadow:0 6px 14px rgba(13,122,63,.18)">🏆 La migliore per te in questo momento</span></div>' : ''}
+    ${(ix === 0 && state.analisi && state.analisi.indicativo && (state.analisi.cliente || 'privato') !== 'azienda')
+      ? '<div class="stima-avviso" style="margin:0 0 14px;font-style:italic">📊 Abbiamo stimato il risparmio usando i consumi medi delle famiglie. Carica la tua bolletta per avere la stima precisa del tuo risparmio.</div>' : ''}
     ${ix === 1 ? '<h2 class="title" style="margin:26px 0 10px;text-align:center;font-size:clamp(.72rem,3.9vw,1.15rem);line-height:1.25;white-space:nowrap;text-wrap:nowrap;letter-spacing:-.02em">Altre offerte per farti risparmiare</h2>' : ''}
     <div class="offer c-${(o.luce && o.gas) ? 'entrami' : (o.gas ? 'gas' : 'luce')}"${(best || sel) ? ' style="border:2px solid var(--primary)"' : ''}>
       <div class="head">
