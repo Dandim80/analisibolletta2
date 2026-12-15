@@ -1102,14 +1102,14 @@ function vUpload(){
       <input id="dzf-bolletta" type="file" accept=".pdf,.jpg,.jpeg,.png,image/*" multiple>
     </div>
     <div style="margin-top:8px;font-size:.78rem;line-height:1.35;color:#41594f;text-align:center">Il PDF che arriva per email è quello che leggiamo meglio. Le foto e le scansioni non riusciamo a leggerle: caricale lo stesso e poi premi <b>📧 Invia la bolletta via email</b> — la leggiamo noi.</div>
-    <div style="margin-top:10px;text-align:center"><button class="sc-link-mail" onclick="SCT.apri()">📧 Preferisci continuare dal tuo PC?<br>Clicca qui: ti mandiamo il link del portale via email</button></div>
-    <div id="files-bolletta"></div>
+        <div id="files-bolletta"></div>
     <div id="upErr"></div>
     ${state.cliente === 'azienda' ? '<div class="alert info" style="text-align:center">Per le aziende puoi caricare fino a 10 bollette per utenza (10 POD luce e 10 PDR gas).</div>' : ''}
     <div style="display:grid;gap:10px;margin-top:18px">
       <button class="btn btn-primary" onclick="inviaBollette()">Invia le bollette e continua</button>
       <button class="btn btn-ghost" onclick="noBolletta()">L'ho cercata ma non l'ho trovata: procedi con l'analisi stimata</button>
     </div>
+    <div style="margin-top:10px;text-align:center"><button class="sc-link-mail" onclick="SCT.apri()">📧 Preferisci continuare dal tuo PC?<br>Clicca qui: ti mandiamo il link del portale via email</button></div>
   </div>`;
 }
 
