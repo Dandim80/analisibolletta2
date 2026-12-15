@@ -1023,14 +1023,14 @@ function vPrivatoBolletta(){
   <div class="anim card">
     <h1 class="title titolo-una-riga">Hai la bolletta a portata di mano?</h1>
     <div style="display:grid;gap:8px;margin-top:14px">
-      <button class="btn btn-primary btn-parita" onclick="go('upload')">📄 Carica la bolletta — analisi precisa</button>
+      <button class="btn btn-primary btn-parita" onclick="go('upload')">📄 Carica la bolletta<br><span style="white-space:nowrap">(analisi precisa)</span></button>
     </div>
     <div style="display:flex;align-items:center;gap:10px;margin:20px 0 12px">
       <div style="flex:1;height:1px;background:var(--border)"></div>
       <span style="font-size:.78rem;color:var(--muted);font-weight:700;letter-spacing:.04em">OPPURE</span>
       <div style="flex:1;height:1px;background:var(--border)"></div>
     </div>
-    <button class="btn btn-parita" style="background:#eef1f8;color:var(--primary-600);border:2px solid var(--primary);box-shadow:0 6px 14px rgba(16,42,98,.14)" onclick="proseguiSenzaBollette()">Prosegui senza bollette — analisi stimata</button>
+    <button class="btn btn-parita" style="background:#eef1f8;color:var(--primary-600);border:2px solid var(--primary);box-shadow:0 6px 14px rgba(16,42,98,.14)" onclick="proseguiSenzaBollette()">Prosegui senza bollette<br><span style="white-space:nowrap">(analisi stimata)</span></button>
     <div style="margin-top:10px;text-align:center"><button class="sc-link-mail" onclick="SCT.apri()">📧 Preferisci continuare dal tuo PC?<br>Clicca qui: ti mandiamo il link del portale via email</button></div>
   </div>`;
 }
@@ -7377,7 +7377,7 @@ function shareSite(){
 function shareSiteEmail(){
   const link = location.href.split('#')[0];
   const oggetto = 'DDM Soluzioni — quanto risparmi su luce e gas';
-  const corpo = 'Lo strumento si apre qui: ' + link + '\n\nCarichi la bolletta e ti mostrano le offerte in trasparenza, poi prenoti una call di 15 minuti. Consulenza gratuita, senza impegno, per aziende e privati.';
+  const corpo = 'Lo strumento si apre qui: ' + link + '\n\nCarichi la bolletta e ti mostrano le offerte in trasparenza, poi parli con il consulente al 334 639 5727. Consulenza gratuita, senza impegno, per aziende e privati.';
   location.href = 'mailto:?subject=' + encodeURIComponent(oggetto) + '&body=' + encodeURIComponent(corpo);
 }
 
@@ -11889,9 +11889,9 @@ function privacySeServe(){
   o.innerHTML = `
   <div class="anim card" style="max-width:560px;text-align:left;box-shadow:0 10px 40px rgba(0,0,0,.35)">
     <h1 class="title" style="font-size:1.15rem">Privacy: i tuoi dati, in breve</h1>
-    <p class="sub" style="margin-top:2px">Titolare del trattamento: <b>DDM Soluzioni di Daniele Di Mauro</b> — ddmsoluzioni@gmail.com.</p>
-    <p style="font-size:.9rem;line-height:1.5;margin:8px 0 0">La bolletta che carichi resta <b>nel tuo browser</b>: la usiamo solo per analizzare i consumi e prepararti le offerte (fase precontrattuale). Nessun dato viene pubblicato online. Dati e contatti ci arrivano <b>solo</b> se chiedi un'offerta via email, prenoti una call o concludi il contratto.</p>
-    <p style="font-size:.9rem;line-height:1.5;margin:8px 0 0">Conservazione: nel tuo browser finché non li cancelli (bottone «Cancella i miei dati» nella pagina <b>Privacy</b>); le pratiche di contratto seguono la normativa. Diritti (accesso, correzione, cancellazione…): scrivi a ddmsoluzioni@gmail.com — reclamo al Garante Privacy. Dettagli: <a href="#" onclick="privacyAccetta();go('privacy');return false">informativa completa</a>.</p>
+    <p class="sub" style="margin-top:2px">Titolare del trattamento: <b>DDM Soluzioni di Daniele Di Mauro</b> — ddmsoluzioni@gmail.com · daniele.dimauro@gmail.com.</p>
+    <p style="font-size:.9rem;line-height:1.5;margin:8px 0 0">La bolletta che carichi viene analizzata <b>nel tuo browser</b>: la usiamo solo per analizzare i consumi e prepararti le offerte (fase precontrattuale). Nessun dato viene pubblicato online. Se scegli di inviarcela via email, arriva a noi <b>in copia a te</b>. Dati e contatti ci arrivano <b>solo</b> se ce lo chiedi: offerta via email, invio della bolletta o del link di ripresa, o conclusione del contratto.</p>
+    <p style="font-size:.9rem;line-height:1.5;margin:8px 0 0">Conservazione: nel tuo browser finché non li cancelli (o finché non scade la sessione, dopo 30 giorni), col bottone «Cancella i miei dati» nella pagina <b>Privacy</b>; le pratiche di contratto seguono la normativa. Diritti (accesso, correzione, cancellazione…): scrivi a ddmsoluzioni@gmail.com o daniele.dimauro@gmail.com — reclamo al Garante Privacy. Dettagli: <a href="#" onclick="privacyAccetta();go('privacy');return false">informativa completa</a>.</p>
     <button class="btn btn-primary" style="width:100%;margin-top:12px" onclick="privacyAccetta()">Ho capito</button>
   </div>`;
   document.body.appendChild(o);
@@ -11922,10 +11922,10 @@ function vPrivacy(){
 
     <p style="font-size:.92rem;line-height:1.55"><b>1 · Titolare del trattamento</b><br>DDM Soluzioni di Daniele Di Mauro — daniele.dimauro@gmail.com / ddmsoluzioni@gmail.com — WhatsApp 393 346 3957 27.</p>
     <p style="font-size:.92rem;line-height:1.55"><b>2 · Quali dati</b><br>Dati presenti nella bolletta che carichi (intestatario, codice fiscale, indirizzo di fornitura, POD/PDR, consumi, prezzi) e dati che scegli di lasciarci per essere ricontattato (nome, email, cellulare). Nella modalità passaparola: nome, numero WhatsApp ed email che scrivi tu per il tuo link personale.</p>
-    <p style="font-size:.92rem;line-height:1.55"><b>3 · Perché e per quanto</b><br>Analisi dei consumi e confronto con le offerte disponibili: è attività precontrattuale su tua richiesta (art. 6.1.b GDPR), senza bisogno di consenso aggiuntivo. Ti ricontattiamo solo se lo chiedi (offerta via email, call) o concludi il contratto. Il programma passaparola usa i tuoi contatti solo con il tuo consenso esplicito (casella nella pagina Invita). La richiesta di attivazione e i moduli firmati sono conservati secondo la normativa sui contratti; gli avvisi interni di gestione vengono eliminati quando non più necessari.</p>
-    <p style="font-size:.92rem;line-height:1.55"><b>4 · Dove stanno i dati</b><br>L'analisi gira <b>nel tuo browser</b>: la bolletta e i dati letti restano sul tuo dispositivo (memoria locale del browser) finché tu non li cancelli col bottone qui sotto o non svuoti la cronologia. Quando chiedi un servizio, i dati strettamente necessari arrivano all'ufficio DDM Soluzioni via email (servizio Google — a volte implica trattamenti fuori UE, tutelati da clausole contrattuali standard) e, solo in fase di contratto, al gestore selezionato e all'azienda convenzionata incaricata. Nessun dato viene pubblicato sul sito.</p>
+    <p style="font-size:.92rem;line-height:1.55"><b>3 · Perché e per quanto</b><br>Analisi dei consumi e confronto con le offerte disponibili: è attività precontrattuale su tua richiesta (art. 6.1.b GDPR), senza bisogno di consenso aggiuntivo. Ti ricontattiamo solo se lo chiedi (offerta via email, invio della bolletta o del link di ripresa) o concludi il contratto. Il programma passaparola usa i tuoi contatti solo con il tuo consenso esplicito (casella nella pagina Invita). La richiesta di attivazione e i moduli firmati sono conservati secondo la normativa sui contratti; gli avvisi interni di gestione vengono eliminati quando non più necessari.</p>
+    <p style="font-size:.92rem;line-height:1.55"><b>4 · Dove stanno i dati</b><br>L'analisi gira <b>nel tuo browser</b>: la bolletta e i dati letti restano sul tuo dispositivo (memoria locale del browser) finché tu non li cancelli col bottone qui sotto, non svuoti la cronologia o non scade la sessione (30 giorni). Quando chiedi un servizio (offerta, invio della bolletta, link di ripresa) o concludi il contratto, i dati strettamente necessari arrivano all'ufficio DDM Soluzioni via email (servizio Google — a volte implica trattamenti fuori UE, tutelati da clausole contrattuali standard) e, solo in fase di contratto, al gestore selezionato e all'azienda convenzionata incaricata. Nessun dato viene pubblicato sul sito.</p>
     <p style="font-size:.92rem;line-height:1.55"><b>5 · I tuoi diritti</b><br>Accesso, rettifica, cancellazione, limitazione, opposizione e portabilità: scrivi a daniele.dimauro@gmail.com e rispondiamo entro 30 giorni. Puoi anche proporre reclamo al Garante per la protezione dei dati personali (www.garanteprivacy.it). I dati nel browser puoi cancellarli subito tu, da qui.</p>
-    <p style="font-size:.92rem;line-height:1.55"><b>6 · Strumenti tecnici</b><br>Questo sito usa solo memoria locale tecnica del browser (localStorage) per ricordare la tua sessione e il codice referral del passaparola: nessun cookie di tracciamento, nessun profilatore.</p>
+    <p style="font-size:.92rem;line-height:1.55"><b>6 · Strumenti tecnici</b><br>Questo sito usa solo memoria locale tecnica del browser (localStorage e IndexedDB, per i file caricati) per ricordare la tua sessione e il codice referral del passaparola: nessun cookie di tracciamento, nessun profilatore.</p>
     <div style="display:grid;gap:10px;margin-top:16px">
       <button class="btn btn-primary" onclick="privacyCancellaDati()">🗑️ Cancella i miei dati dal browser</button>
       <button class="btn btn-ghost" onclick="go('home')">Torna alla home</button>
