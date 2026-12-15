@@ -188,6 +188,7 @@ label.fl{display:block;font-weight:600;font-size:.9rem;margin-bottom:6px;align-s
 .choice:hover{border-color:var(--primary);background:var(--primary-100)}
 .choice.selected{border-color:var(--primary);background:var(--primary-100);box-shadow:0 0 0 1px var(--primary)}
 .choice .icon{font-size:1.6rem;flex-shrink:0}
+.ico{display:inline-block;vertical-align:-.14em;filter:drop-shadow(0 2px 3px rgba(16,42,98,.28))} /* nota 280 */
 .choice .txt{flex:1}
 .choice .txt strong{display:block;font-size:1rem}
 .choice .txt span{font-size:.85rem;color:var(--muted)}
@@ -931,7 +932,7 @@ function vHome(){
   showDock(false);
   return `
   <div class="anim v6-home" style="text-align:center;padding:36px 0">
-    <div class="v6-hero-icon" style="font-size:4.2rem;margin-bottom:14px;letter-spacing:.15em">⚡<span style="font-size:.72em">🔥</span></div>
+    <div class="v6-hero-icon" style="display:flex;justify-content:center;align-items:center;gap:10px;line-height:0;margin-bottom:14px">${IC_L}${IC_G}</div>
     <h1 class="title">In 3 click scopri quanto<span class="solo-cell"> puoi risparmiare su Luce e Gas</span></h1>
     <p class="sub">Gratis, senza impegno — e con un consulente vero se vuoi un parere in più.</p>
     <div class="card" style="text-align:left">
@@ -987,6 +988,9 @@ function pickCliente(c){
 }
 /* nota 106 (v7.0): il cliente dichiara subito se ha luce, gas o entrambi: evitiamo
    di mostrargli offerte che non lo riguardano e i consumi giusti per la stima. */
+/* nota 280: icone Luce/Gas in SVG (fulmine e fiamma gialli con cuore arancio, leggera ombra) al posto delle emoji ⚡🔥 */
+var IC_L = '<svg class="ico" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M13.2 2 4.6 13.6h5.9L9.4 22l8.9-11.9h-6.1L13.2 2Z" fill="#F8D000"/></svg>';
+var IC_G = '<svg class="ico" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M12.4 2c.3 2.8-1 4.2-2.4 6.2C8.2 10.7 7 12.4 7 14.8A5.6 5.6 0 0 0 12.6 20.4c3.1 0 5.6-2.5 5.6-5.6 0-2.9-1.7-4.7-2.9-6.3-.5 1.1-1.1 1.7-1.9 2.2.2-2.9-.5-5.6-1-8.7Z" fill="#F8D000"/><path d="M12.6 12.6c-.9 1.2-1.7 2-1.7 3.2a1.9 1.9 0 0 0 3.8 0c0-1.3-.9-2.1-2.1-3.2Z" fill="#E0662F"/></svg>';
 function vPrivatoUtenza(){
   showDock(false);
   return `
@@ -995,11 +999,11 @@ function vPrivatoUtenza(){
     <h1 class="title">Per cosa ti serve il confronto?</h1>
     <div class="choices choices--fornitura">
       <button class="choice" onclick="scelgoUtenzaPasso('entrambi')">
-        <span class="icon">⚡🔥</span><span class="txt"><strong>Luce e Gas</strong></span></button>
+        <span class="icon" style="display:inline-flex;gap:6px;align-items:center;font-size:2.1rem">${IC_L}${IC_G}</span><span class="txt"><strong>Luce e Gas</strong></span></button>
       <button class="choice" onclick="scelgoUtenzaPasso('luce')">
-        <span class="icon">⚡</span><span class="txt"><strong>Solo Luce</strong></span></button>
+        <span class="icon">${IC_L}</span><span class="txt"><strong>Solo Luce</strong></span></button>
       <button class="choice" onclick="scelgoUtenzaPasso('gas')">
-        <span class="icon">🔥</span><span class="txt"><strong>Solo Gas</strong></span></button>
+        <span class="icon">${IC_G}</span><span class="txt"><strong>Solo Gas</strong></span></button>
     </div>
   </div>`;
 }
@@ -1047,12 +1051,12 @@ function stepsBar(n){
 /* ---------------- UPLOAD ---------------- */
 function sezioniUpload(){
   if(!state.utenza || state.utenza === 'entrambi') return [
-    { tipo:'luce', titolo:'Bolletta Luce', ic:'💡' },
-    { tipo:'gas', titolo:'Bolletta Gas', ic:'🔥' }
+    { tipo:'luce', titolo:'Bolletta Luce', ic:IC_L },
+    { tipo:'gas', titolo:'Bolletta Gas', ic:IC_G }
   ];
-  if(state.utenza === 'gas') return [{ tipo:'gas', titolo:'La tua bolletta Gas', ic:'🔥' }];
+  if(state.utenza === 'gas') return [{ tipo:'gas', titolo:'La tua bolletta Gas', ic:IC_G }];
   if(state.utenza === 'internet') return [{ tipo:'internet', titolo:'La tua bolletta Internet', ic:'🌐' }];
-  return [{ tipo:'luce', titolo:'La tua bolletta Luce', ic:'💡' }];
+  return [{ tipo:'luce', titolo:'La tua bolletta Luce', ic:IC_L }];
 }
 
 /* nota 165: la materia si ricava dal NOME del file quando è esplicito ("FATT GAS",
@@ -5043,7 +5047,7 @@ function boxPrezzoNonLetto(l, g){
     const vs = v > 0 ? v.toFixed(4).replace('.', ',') : '';
     const cons = obj.consumo_anno || (m === 'luce' ? 2700 : 1400);
     return '<div style="margin-top:10px;padding-top:9px;border-top:1px dashed #cfd8e6">'
-      + '<div style="font-weight:800;font-size:.82rem">' + (m === 'luce' ? '⚡ Luce' : '🔥 Gas') + '</div>'
+      + '<div style="font-weight:800;font-size:.82rem">' + (m === 'luce' ? IC_L + ' Luce' : IC_G + ' Gas') + '</div>'
       + '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:6px">'
       +   '<label style="display:inline-flex;align-items:center;gap:6px;font-size:.78rem">Prezzo <input id="pnl-' + m + '" inputmode="decimal" value="' + vs + '" placeholder="' + (m === 'luce' ? '0,2608' : '1,1147') + '" style="width:104px;padding:6px 8px;border:1px solid #cfd8e6;border-radius:8px;font-size:.85rem;text-align:right"> €/' + (m === 'luce' ? 'kWh' : 'Smc') + '</label>'
       +   '<label style="display:inline-flex;align-items:center;gap:6px;font-size:.78rem">Consumo <input id="pcm-' + m + '" inputmode="numeric" value="' + cons + '" style="width:92px;padding:6px 8px;border:1px solid #cfd8e6;border-radius:8px;font-size:.85rem;text-align:right"> ' + (m === 'luce' ? 'kWh' : 'Smc') + '/anno</label>'
@@ -5143,7 +5147,7 @@ function datiStimaCompatta(){
     const c = o.consumo_anno || (m === 'luce' ? 2700 : 1400);
     const p = m === 'luce' ? o.prezzo_attuale_kwh : o.prezzo_attuale_smc;
     return '<div style="display:inline-flex;align-items:center;gap:4px;white-space:nowrap">'
-      + (m === 'luce' ? '⚡' : '🔥')
+      + (m === 'luce' ? IC_L : IC_G)
       + '<input id="ed-cons-' + m + '" inputmode="numeric" value="' + c + '" style="' + inp + '" oninput="segnalaModifica()" title="Consumo annuo ' + m + ' in bolletta"> ' + (m === 'luce' ? 'kWh' : 'Smc')
       + '<span style="color:var(--muted)">a</span>'
       + '<input id="ed-prz-' + m + '" inputmode="decimal" value="' + num(p) + '" placeholder="' + (m === 'luce' ? '0,2608' : '1,1147') + '" style="' + inp + '" oninput="segnalaModifica()" title="Prezzo della sola energia (materia) in bolletta"> ' + (m === 'luce' ? '€/kWh' : '€/Smc')
@@ -5431,7 +5435,7 @@ function stimaDettagli(){
 
     ${(l.consumo_anno || g.consumo_anno) ? `<div class="${(l.consumo_anno && g.consumo_anno) ? 'dueCol' : ''}">
       ${l.consumo_anno ? `<div class="pannello-materia">
-        <div class="tit-materia">⚡ LUCE</div>
+        <div class="tit-materia">${IC_L} LUCE</div>
         <div class="specs" style="grid-template-columns:1fr;gap:8px">
           ${l.consumo_anno ? `<div>${evTh(l.evidenze, ['kwh_anno', 'kwh'], 'consumo annuo luce')}<b>${(edit) ? `<input id="ed-cons-luce" inputmode="numeric" value="${l.consumo_anno}" style="width:92px;padding:4px 6px;border:1px solid #cfd8e6;border-radius:6px;text-align:right;font:inherit" oninput="segnalaModifica()"> kWh/anno` : `${mil(l.consumo_anno)} kWh/anno`}</b><br>Consumo annuo${ind === 'azienda' ? '(valori inseriti)' : (ind ? ((state.analisi && state.analisi.consumi_manuali) ? '(i tuoi consumi)' : '(consumi medi)') : ((l.pod_n || 0) > 1 ? '(somma di ' + l.pod_n + ' POD)' : 'dalla bolletta'))}</div>` : ''}
           ${l.prezzo_attuale_kwh ? `<div>${evTh(l.evidenze, ['attuale_kwh'], 'prezzo luce')}<b>${(edit) ? `<input id="ed-prz-luce" inputmode="decimal" value="${l.prezzo_attuale_kwh}" style="width:92px;padding:4px 6px;border:1px solid #cfd8e6;border-radius:6px;text-align:right;font:inherit" oninput="segnalaModifica()"> €/kWh` : `${eurP(l.prezzo_attuale_kwh)} → ${eurP(Math.max(0, l.prezzo_attuale_kwh - (l.dispacciamento > 0 && l.dispacciamento < 0.05 ? l.dispacciamento : 0.015)))}/kWh`}</b><br>Spesa vendita${l.ribassato && l.mese_prezzo ? 'aggiornata a ' + meseLungo(l.mese_prezzo) : (l.mese_bolletta ? 'della bolletta di ' + meseLungo(l.mese_bolletta) : 'dalla bolletta')} - poi tolto il dispacciamento ${l.dispacciamento > 0 && l.dispacciamento < 0.05 ? 'reale della bolletta (' + eurP(l.dispacciamento) + ')' : 'forfait (0,015)'}</div>` : ''}
@@ -5448,7 +5452,7 @@ function stimaDettagli(){
         ${avvisoSenzaPrezzo(l.senzaPrezzo, 'kWh', 'pod', l.prezzo_attuale_kwh, eurP(Math.round(((prezziMercatoBrowser().pun_eur_kwh || 0) + 0.03) * 1e4) / 1e4), l.prezzoMedioContatori > 0)}
         ${(l.nonLetti || []).length ? `<div class="alert info">${l.nonLetti.length} bollette luce NON lette (${l.nonLetti.join(' · ')}): non sono nella stima. Se puoi, recupera i PDF digitali; altrimenti inserisci i dati a mano (l'ufficio legge l'allegato).</div>` : ''}      </div>` : ''}
       ${g.consumo_anno ? `<div class="pannello-materia">
-        <div class="tit-materia">🔥 GAS</div>
+        <div class="tit-materia">${IC_G} GAS</div>
         <div class="specs" style="grid-template-columns:1fr;gap:8px">
           ${g.consumo_anno ? `<div>${evTh(g.evidenze, ['smc_anno', 'smc'], 'consumo annuo gas')}<b>${(edit) ? `<input id="ed-cons-gas" inputmode="numeric" value="${g.consumo_anno}" style="width:92px;padding:4px 6px;border:1px solid #cfd8e6;border-radius:6px;text-align:right;font:inherit" oninput="segnalaModifica()"> Smc/anno` : `${mil(g.consumo_anno)} Smc/anno`}</b><br>Consumo annuo ${ind === 'azienda' ? '(valori inseriti)' : (ind ? ((state.analisi && state.analisi.consumi_manuali) ? '(i tuoi consumi)' : '(consumi medi)') : ((g.pdr_n || 0) > 1 ? '(somma di ' + g.pdr_n + ' PDR)' : 'dalla bolletta'))}</div>` : ''}
           ${g.prezzo_attuale_smc ? `<div>${evTh(g.evidenze, ['attuale_smc'], 'prezzo gas')}<b>${(edit) ? `<input id="ed-prz-gas" inputmode="decimal" value="${g.prezzo_attuale_smc}" style="width:92px;padding:4px 6px;border:1px solid #cfd8e6;border-radius:6px;text-align:right;font:inherit" oninput="segnalaModifica()"> €/Smc` : `${eurP(g.prezzo_attuale_smc)}/Smc`}</b><br>Spesa vendita ${g.ribassato && g.mese_prezzo ? 'aggiornata a ' + meseLungo(g.mese_prezzo) : (g.mese_bolletta ? 'della bolletta di ' + meseLungo(g.mese_bolletta) : 'dalla bolletta')} — usata interamente (il gas non ha dispacciamento)</div>` : ''}
@@ -6100,8 +6104,8 @@ ${list.map((o,ix)=>{
       ${o.__mix ? '<div class="hint" style="margin-top:8px">💡 Combinazione ottimizzata per i tuoi consumi: luce e gas di due gestori diversi, sommati per il risparmio massimo. Due forniture, due conferme separate.</div>' : ''}
       ${o.__mix && (r.detL || r.detG) ? `<div style="margin:10px 0 2px;background:var(--card);border:1px dashed #b9c2d0;border-radius:10px;padding:10px 14px;font-size:.85rem">
 🧮 <b>Il calcolo in breve</b> (rispetto alla TUA fornitura attuale, IVA inclusa):${r.detL ? `
-💡 Luce: ${mil(r.detL.consumo)} kWh × (${eur2(r.detL.base)} attuale al netto del dispacciamento − ${eur2(r.detL.netto)} offerta${r.detL.misto ? ', prezzo effettivo fisso+variabile già combinato sul tuo consumo' : ''}) = <b>€${mil(Math.round(r.detL.consumo * (r.detL.base - r.detL.netto) * r.detL.iva))}</b>${r.detL.quota ? (r.detL.quota > 0 ? ' + canone luce più economico: €' : ' − canone luce più caro: €') + mil(Math.round(Math.abs(r.detL.quota) * r.detL.iva)) + '/anno' : ''}` : ''}${r.detG ? `
-🔥 Gas: ${mil(r.detG.consumo)} Smc × (${eur2(r.detG.base)} attuale − ${eur2(r.detG.netto)} offerta effettiva${r.detG.misto ? ', fisso entro soglia + variabile oltre, già combinati sul tuo consumo' : ''}) = <b>€${mil(Math.round(r.detG.consumo * (r.detG.base - r.detG.netto) * r.detG.iva))}</b>${r.detG.quota ? (r.detG.quota > 0 ? ' + canone gas più economico: €' : ' − canone gas più caro: €') + mil(Math.round(Math.abs(r.detG.quota) * r.detG.iva)) + '/anno' : ''}` : ''}
+${IC_L} Luce: ${mil(r.detL.consumo)} kWh × (${eur2(r.detL.base)} attuale al netto del dispacciamento − ${eur2(r.detL.netto)} offerta${r.detL.misto ? ', prezzo effettivo fisso+variabile già combinato sul tuo consumo' : ''}) = <b>€${mil(Math.round(r.detL.consumo * (r.detL.base - r.detL.netto) * r.detL.iva))}</b>${r.detL.quota ? (r.detL.quota > 0 ? ' + canone luce più economico: €' : ' − canone luce più caro: €') + mil(Math.round(Math.abs(r.detL.quota) * r.detL.iva)) + '/anno' : ''}` : ''}${r.detG ? `
+${IC_G} Gas: ${mil(r.detG.consumo)} Smc × (${eur2(r.detG.base)} attuale − ${eur2(r.detG.netto)} offerta effettiva${r.detG.misto ? ', fisso entro soglia + variabile oltre, già combinati sul tuo consumo' : ''}) = <b>€${mil(Math.round(r.detG.consumo * (r.detG.base - r.detG.netto) * r.detG.iva))}</b>${r.detG.quota ? (r.detG.quota > 0 ? ' + canone gas più economico: €' : ' − canone gas più caro: €') + mil(Math.round(Math.abs(r.detG.quota) * r.detG.iva)) + '/anno' : ''}` : ''}
 <br><span style="color:var(--muted);font-size:.78rem">Il confronto è sempre con i prezzi attuali della TUA bolletta, non con le altre card: per questo un prezzo in scheda più alto (es. variabile PSV oltre soglia, o senza lo sconto di un'altra) può dare un risparmio maggiore sul tuo consumo.</span>
 </div>` : ''}
       ${fuoriF ? `<div style="margin:12px 0 2px;background:#fff7e6;border:1.5px solid #d97706;border-radius:10px;padding:12px 14px;font-size:.92rem">🔒 <b>Non per la tua fornitura</b> — ${fuoriF === 'potenza' ? 'potenza' : 'consumo'} fuori fascia${fOutTxt ? ' (riservata a ' + fOutTxt + ')' : ''}.<br><span style="color:var(--muted);font-size:.82rem">Risparmio teorico ${rStr}, ma i tuoi dati non rientrano nei requisiti: non viene proposta. Vedi le card in alto, compatibili con la tua fornitura.</span></div>`
@@ -6268,7 +6272,7 @@ function vDatiMancanti(){
   const a = state.analisi || {};
   const nulla = !(a.luce || a.gas);
   const campi = datiMancantiAnalisi(a);
-  const nomeMateria = m => m === 'luce' ? '⚡ Luce' : '🔥 Gas';
+  const nomeMateria = m => m === 'luce' ? IC_L + ' Luce' : IC_G + ' Gas';
   const hintDi = (m, c) => c === 'prezzo'
     ? (m === 'luce'
       ? `Voce della SOLA energia: «Corrispettivo per il consumo» o «Prezzo energia» (€/kWh), nello «Scontrino dell'energia». Es. ${prezzoEsempioMercato('luce')}. NON il «prezzo unitario medio»: è più alto perché comprende rete e oneri. E nemmeno il totale in euro.`
@@ -6556,13 +6560,13 @@ function vOffertaDettaglio(){
   /* nota 249: la barra «⚡ Attiva ora» vive in #ctaFissa (fuori dalla card),
      così resta ancorata allo schermo anche mentre si scorre. */
   state.__barraCta = fuoriF ? '' : '<div class="cta-fissa-box"><div class="cta-fissa-in">'
-      + '<div style="text-align:center;margin-bottom:7px;line-height:1.3">' + (rStr ? '<div style="font-size:.92rem;font-weight:700">⚡🔥 <b style="font-size:1.05rem">' + rStr + '</b> di risparmio rispetto alla tua bolletta</div>' : '') + '<div style="font-size:.74rem;color:var(--muted)">10-15 minuti, tutto online</div></div>'
+      + '<div style="text-align:center;margin-bottom:7px;line-height:1.3">' + (rStr ? '<div style="font-size:.92rem;font-weight:700">' + IC_L + IC_G + ' <b style="font-size:1.05rem">' + rStr + '</b> di risparmio rispetto alla tua bolletta</div>' : '') + '<div style="font-size:.74rem;color:var(--muted)">10-15 minuti, tutto online</div></div>'
     + '<button class="btn btn-primary cta-pulsa" style="width:100%;padding:14px;font-size:1.02rem" onclick="avviaOrdine(\'' + gA + '\', \'' + cA + '\')">Attiva ora</button>'
     + '</div></div>';
   const nomeL = String(o.__luceFile || o.__luceCte || ''), nomeG = String(o.__gasFile || o.__gasCte || '');
   const calc = [];
-  if(r.detL) calc.push('💡 <b>Luce</b>: ' + mil(r.detL.consumo) + ' kWh × (' + eur2(r.detL.base) + ' attuale al netto del dispacciamento − ' + eur2(r.detL.netto) + ' offerta' + (r.detL.misto ? ', prezzo effettivo fisso+variabile già combinato sul tuo consumo' : '') + ') = <b>€' + mil(Math.round(r.detL.consumo * (r.detL.base - r.detL.netto) * r.detL.iva)) + '</b>' + (r.detL.quota ? ' + canone luce più economico: €' + mil(Math.round(r.detL.quota * r.detL.iva)) + '/anno' : ''));
-  if(r.detG) calc.push('🔥 <b>Gas</b>: ' + mil(r.detG.consumo) + ' Smc × (' + eur2(r.detG.base) + ' attuale − ' + eur2(r.detG.netto) + ' offerta effettiva' + (r.detG.misto ? ', fisso entro soglia + variabile oltre, già combinati sul tuo consumo' : '') + ') = <b>€' + mil(Math.round(r.detG.consumo * (r.detG.base - r.detG.netto) * r.detG.iva)) + '</b>' + (r.detG.quota ? ' + canone gas più economico: €' + mil(Math.round(r.detG.quota * r.detG.iva)) + '/anno' : ''));
+  if(r.detL) calc.push(IC_L + ' <b>Luce</b>: ' + mil(r.detL.consumo) + ' kWh × (' + eur2(r.detL.base) + ' attuale al netto del dispacciamento − ' + eur2(r.detL.netto) + ' offerta' + (r.detL.misto ? ', prezzo effettivo fisso+variabile già combinato sul tuo consumo' : '') + ') = <b>€' + mil(Math.round(r.detL.consumo * (r.detL.base - r.detL.netto) * r.detL.iva)) + '</b>' + (r.detL.quota ? ' + canone luce più economico: €' + mil(Math.round(r.detL.quota * r.detL.iva)) + '/anno' : ''));
+  if(r.detG) calc.push(IC_G + ' <b>Gas</b>: ' + mil(r.detG.consumo) + ' Smc × (' + eur2(r.detG.base) + ' attuale − ' + eur2(r.detG.netto) + ' offerta effettiva' + (r.detG.misto ? ', fisso entro soglia + variabile oltre, già combinati sul tuo consumo' : '') + ') = <b>€' + mil(Math.round(r.detG.consumo * (r.detG.base - r.detG.netto) * r.detG.iva)) + '</b>' + (r.detG.quota ? ' + canone gas più economico: €' + mil(Math.round(r.detG.quota * r.detG.iva)) + '/anno' : ''));
   /* nota 63: tre colonne (prezzi energia · costi fissi · sconti) invece di un
      mosaico misto: si vede subito cosa si paga e cosa si ottiene */
   const colE = [], colF = [], colS = [];
@@ -6578,7 +6582,7 @@ function vOffertaDettaglio(){
     ? '<div><div class="pt">' + titolo + '</div>'
       + '<div class="voci">' + voci.join('') + '</div></div>'
     : '';
-  const prezzi = colPrezzi('⚡ Prezzo energia', colE) + colPrezzi('📌 Costi fissi', colF) + colPrezzi('🏷️ Sconti', colS);
+  const prezzi = colPrezzi(IC_L + ' Prezzo energia', colE) + colPrezzi('📌 Costi fissi', colF) + colPrezzi('🏷️ Sconti', colS);
   const faq = [
     ['Cosa devo firmare?', 'Il contratto con il gestore e l\'informativa privacy. Ti arrivano via email già pronti: li firmi o li confermi rispondendo all\'email. I dati li compili una volta sola qui.'],
     ['Quanto tempo ci vuole?', 'Per compilare: 10-15 minuti. L\'attivazione la gestisce il fornitore: i tempi esatti (in genere qualche settimana) te li comunica il gestore stesso.'],
@@ -8417,7 +8421,7 @@ function bolCheckBox(){
       : '';
     return '<div style="flex:1 1 220px;min-width:0;border:2px dashed #b9c5d6;border-radius:10px;padding:8px;text-align:center'
       + (f ? ';border-color:#0d7a3f;border-style:solid;background:#eefaf2' : '') + '">'
-      + '<div style="font-weight:800;font-size:.78rem">' + (m === 'luce' ? '⚡ Bolletta luce' : '🔥 Bolletta gas') + '</div>'
+      + '<div style="font-weight:800;font-size:.78rem">' + (m === 'luce' ? IC_L + ' Bolletta luce' : IC_G + ' Bolletta gas') + '</div>'
       + ante
       + '<label class="btn-link" style="display:inline-block;margin-top:4px;font-size:.78rem;cursor:pointer">'
       + (f ? 'Sostituisci' : '📷 Foto o PDF')
@@ -8451,9 +8455,9 @@ function guidaSteps(){
       domanda:'Senza bollette sotto mano faccio l\'analisi sui dati medi: dimmi di cosa ti vuoi occupare.',
       hint:'',
       html: () => '<div class="choices">'
-        + '<button class="choice ' + (state.utenza==='luce'?'selected':'') + '" onclick="guidaUtenza(\'luce\')"><span class="icon">💡</span><span class="txt"><strong>Solo Luce</strong><span>Cambio fornitore solo sull\'illuminazione</span></span></button>'
-        + '<button class="choice ' + (state.utenza==='gas'?'selected':'') + '" onclick="guidaUtenza(\'gas\')"><span class="icon">🔥</span><span class="txt"><strong>Solo Gas</strong><span>Cucina, acqua calda o riscaldamento</span></span></button>'
-        + '<button class="choice ' + (state.utenza==='entrambi'?'selected':'') + '" onclick="guidaUtenza(\'entrambi\')"><span class="icon">⚡</span><span class="txt"><strong>Luce e Gas</strong><span>Cambio fornitore su entrambe</span></span></button>'
+        + '<button class="choice ' + (state.utenza==='luce'?'selected':'') + '" onclick="guidaUtenza(\'luce\')"><span class="icon">' + IC_L + '</span><span class="txt"><strong>Solo Luce</strong><span>Cambio fornitore solo sull\'illuminazione</span></span></button>'
+        + '<button class="choice ' + (state.utenza==='gas'?'selected':'') + '" onclick="guidaUtenza(\'gas\')"><span class="icon">' + IC_G + '</span><span class="txt"><strong>Solo Gas</strong><span>Cucina, acqua calda o riscaldamento</span></span></button>'
+        + '<button class="choice ' + (state.utenza==='entrambi'?'selected':'') + '" onclick="guidaUtenza(\'entrambi\')"><span class="icon" style="display:inline-flex;gap:6px;align-items:center;font-size:2.1rem">' + IC_L + IC_G + '</span><span class="txt"><strong>Luce e Gas</strong><span>Cambio fornitore su entrambe</span></span></button>'
         + '</div>',
       valida: () => (state.utenza && state.utenza !== 'internet') ? '' : 'Dimmi di cosa ti vuoi occupare: Luce, Gas o entrambi.' });
   }
