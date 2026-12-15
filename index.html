@@ -9493,6 +9493,18 @@ async function ordGenera(){
   /* nota 200: UNA sola email — parte verso il CLIENTE con l'ufficio in copia (cc) e
      TUTTI gli allegati (PDA, checklist, CTE, documenti d'identità, bollette): così
      anche noi riceviamo la stessa email con la pratica completa. */
+  /* nota 278: registra la coppia cliente -> segnalatore ANCHE quando si conclude
+     senza caricare la bolletta (prima si registrava solo durante l'analisi):
+     senza questo, il segnalatore perdeva il bonus. */
+  try{
+    const az = (state.ordine.azienda || {}), it = (state.ordine.intestatario || {});
+    const nomeCli = String(az.ragione || ((it.nome || '') + ' ' + (it.cognome || '')).trim());
+    fetch(GOOGLE_SCRIPT_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body: JSON.stringify({ mode:'registra_referral', rif: rifAttuale() || '',
+        nome: nomeCli, email: emailCli,
+        tel: it.telefono || az.telefono || (state.dati || {}).cell || '',
+        piva: az.piva || '', cf: az.cf || it.cf || '' }) }).catch(function(){});
+  }catch(e){}
   const inviata = true;
   praticaStep(94, inviata ? 'Richiesta inviata: preparo l\'email al cliente' : 'Richiesta non inviata');
   /* copia al cliente: modulo PDA compilato da stampare, firmare e rispedire
