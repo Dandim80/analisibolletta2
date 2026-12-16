@@ -8995,6 +8995,278 @@ function docPulisciLetto(chi){
   }
 }
 
+/* v8.0 — auto-ritaglio prudente foto documento, compressione JPEG, PDF leggero, nitidezza e auto-scatto */
+function docPdfAttivo(){ return window.__DOC_PDF !== false; }
+function docPdfToggle(v){
+  window.__DOC_PDF = !!v;
+  try{
+    ['doc','doc2'].forEach(function(k){
+      var el = document.getElementById('docPdfChk-' + k);
+      if(el && el.type === 'checkbox') el.checked = !!v;
+    });
+  }catch(e){}
+}
+function docNomeBaseDoc(nome){
+  var s = String(nome || 'documento').replace(/^.*[\\\/]/, '').replace(/\.[A-Za-z0-9]{1,5}$/, '');
+  s = s.replace(/[^A-Za-z0-9._ -]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 60);
+  return s || 'documento';
+}
+function docAreaImmag(d, w, h){
+  var GX = 48, GY = Math.max(8, Math.round(48 * h / Math.max(1, w)));
+  var grid = new Float32Array(GX * GY);
+  for(var gy = 0; gy < GY; gy++){
+    for(var gx = 0; gx < GX; gx++){
+      var x0 = Math.floor(gx * w / GX), x1 = Math.max(x0 + 1, Math.floor((gx + 1) * w / GX));
+      var y0 = Math.floor(gy * h / GY), y1 = Math.max(y0 + 1, Math.floor((gy + 1) * h / GY));
+      var s = 0, n = 0;
+      for(var y = y0; y < Math.min(h, y1); y++){
+        for(var x = x0; x < Math.min(w, x1); x++){
+          var i = (y * w + x) * 4;
+          s += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+          n++;
+        }
+      }
+      grid[gy * GX + gx] = n ? s / n : 0;
+    }
+  }
+  var mn = 255, mx = 0, sum = 0;
+  for(var k = 0; k < grid.length; k++){ var v = grid[k]; if(v < mn) mn = v; if(v > mx) mx = v; sum += v; }
+  var med = sum / grid.length;
+  var soglia = med + (mx - med) * 0.5;
+  var bx0 = GX, bx1 = -1, by0 = GY, by1 = -1, count = 0;
+  for(var yy = 0; yy < GY; yy++){
+    for(var xx = 0; xx < GX; xx++){
+      if(grid[yy * GX + xx] >= soglia){
+        count++;
+        if(xx < bx0) bx0 = xx; if(xx > bx1) bx1 = xx;
+        if(yy < by0) by0 = yy; if(yy > by1) by1 = yy;
+      }
+    }
+  }
+  if(bx1 < 0 || !count) return { x: 0, y: 0, w: w, h: h, q: 64 };
+  bx0 = Math.max(0, bx0 - 1); bx1 = Math.min(GX - 1, bx1 + 1);
+  by0 = Math.max(0, by0 - 1); by1 = Math.min(GY - 1, by1 + 1);
+  var rx = Math.floor(bx0 * w / GX), ry = Math.floor(by0 * h / GY);
+  var rx1 = Math.min(w, Math.ceil((bx1 + 1) * w / GX)), ry1 = Math.min(h, Math.ceil((by1 + 1) * h / GY));
+  var pw = Math.max(1, rx1 - rx), ph = Math.max(1, ry1 - ry);
+  var copertura = (pw * ph) / Math.max(1, w * h), contrasto = (mx - mn) / 255;
+  var q = Math.min(1, copertura / 0.45) * 0.6 + Math.min(1, contrasto / 0.5) * 0.4;
+  if(copertura < 0.07) q = 0.12;
+  if(pw < w * 0.25 || ph < h * 0.2) q = Math.min(q, 0.2);
+  return { x: rx, y: ry, w: pw, h: ph, q: q };
+}
+function docRettRitaglio(a, w, h){
+  if(!a || !(a.w > 0) || !(a.h > 0) || !w || !h) return null;
+  var q = Number(a.q) || 0;
+  if(q < 0.30) return null;
+  var cov = (a.w * a.h) / (w * h);
+  if(cov < 0.12 || cov > 0.88) return null;
+  if(a.w < w * 0.35 || a.h < h * 0.30) return null;
+  var padX = Math.max(4, Math.round(a.w * 0.02)), padY = Math.max(4, Math.round(a.h * 0.02));
+  var x = Math.max(0, Math.floor(a.x - padX)), y = Math.max(0, Math.floor(a.y - padY));
+  var x1 = Math.min(w, Math.ceil(a.x + a.w + padX)), y1 = Math.min(h, Math.ceil(a.y + a.h + padY));
+  var ww = x1 - x, hh = y1 - y;
+  if(ww < w * 0.30 || hh < h * 0.25) return null;
+  return { x: x, y: y, w: ww, h: hh };
+}
+function docNitidezza(d, w, h, a){
+  if(!d || !w || !h) return 0;
+  var x0 = a && a.x > 0 ? Math.floor(a.x) : 0;
+  var y0 = a && a.y > 0 ? Math.floor(a.y) : 0;
+  var x1 = a && a.w > 0 ? Math.min(w, Math.ceil(a.x + a.w)) : w;
+  var y1 = a && a.h > 0 ? Math.min(h, Math.ceil(a.y + a.h)) : h;
+  if(x1 - x0 < 16 || y1 - y0 < 16){ x0 = 0; y0 = 0; x1 = w; y1 = h; }
+  var step = Math.max(1, Math.floor(Math.max(x1 - x0, y1 - y0) / 90));
+  var gray = [];
+  for(var y = y0; y < y1; y += step){
+    var row = [];
+    for(var x = x0; x < x1; x += step){
+      var i = (y * w + x) * 4;
+      row.push(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+    }
+    gray.push(row);
+  }
+  var n = 0, sum = 0, sum2 = 0;
+  for(var r = 1; r < gray.length - 1; r++){
+    for(var c = 1; c < gray[r].length - 1; c++){
+      var lap = 4 * gray[r][c] - gray[r - 1][c] - gray[r + 1][c] - gray[r][c - 1] - gray[r][c + 1];
+      sum += lap; sum2 += lap * lap; n++;
+    }
+  }
+  if(n < 4) return 0;
+  var media = sum / n;
+  return Math.max(0, sum2 / n - media * media);
+}
+function docCanvasBlob(cv, tipo, qualita){
+  return new Promise(function(res){
+    try{
+      if(!cv || typeof cv.toBlob !== 'function'){ res(null); return; }
+      cv.toBlob(function(b){ res(b || null); }, tipo || 'image/jpeg', qualita || 0.82);
+    }catch(e){ res(null); }
+  });
+}
+function docBlobArrayBuffer(blob){
+  if(blob && typeof blob.arrayBuffer === 'function') return blob.arrayBuffer();
+  return new Promise(function(resolve, reject){
+    try{
+      var fr = new FileReader();
+      fr.onload = function(){
+        try{
+          var s = String(fr.result || '');
+          var b64 = s.indexOf(',') >= 0 ? s.slice(s.indexOf(',') + 1) : s;
+          var bin = atob(b64);
+          var u8 = new Uint8Array(bin.length);
+          for(var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+          resolve(u8.buffer);
+        }catch(e){ reject(e); }
+      };
+      fr.onerror = function(){ reject(new Error('lettura blob')); };
+      fr.readAsDataURL(blob);
+    }catch(e){ reject(e); }
+  });
+}
+function docPdfDaJpeg(jpegBytes, imgW, imgH){
+  var jpg = jpegBytes instanceof Uint8Array ? jpegBytes : new Uint8Array(jpegBytes || []);
+  if(!jpg.length) throw new Error('JPEG vuoto');
+  var W = Number(imgW) || 1000, H = Number(imgH) || 620;
+  var pw = 595.28, ph = 841.89;
+  var sc = Math.min(pw / W, ph / H);
+  var dw = Math.round(W * sc * 100) / 100, dh = Math.round(H * sc * 100) / 100;
+  var dx = Math.round((pw - dw) / 2 * 100) / 100, dy = Math.round((ph - dh) / 2 * 100) / 100;
+  var content = 'q ' + dw + ' 0 0 ' + dh + ' ' + dx + ' ' + dy + ' cm /Im0 Do Q\n';
+  var ascii = function(s){ var u = new Uint8Array(s.length); for(var j = 0; j < s.length; j++) u[j] = s.charCodeAt(j) & 255; return u; };
+  var chunks = [], offsets = [0], len = 0;
+  var push = function(x){ var b = typeof x === 'string' ? ascii(x) : x; chunks.push(b); len += b.length; };
+  var addObj = function(id, dict, streamBytes){
+    offsets[id] = len;
+    push(id + ' 0 obj\n' + dict + '\n');
+    if(streamBytes){ push('stream\n'); push(streamBytes); push('\nendstream\n'); }
+    push('endobj\n');
+  };
+  push('%PDF-1.4\n%DDM\n');
+  addObj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  addObj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  addObj(3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pw + ' ' + ph + '] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>');
+  addObj(4, '<< /Type /XObject /Subtype /Image /Width ' + Math.round(W) + ' /Height ' + Math.round(H) + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpg.length + ' >>', jpg);
+  addObj(5, '<< /Length ' + ascii(content).length + ' >>', ascii(content));
+  var xrefPos = len;
+  var xref = 'xref\n0 6\n0000000000 65535 f \n';
+  for(var i = 1; i <= 5; i++) xref += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+  xref += 'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + xrefPos + '\n%%EOF\n';
+  push(xref);
+  var out = new Uint8Array(len), pos = 0;
+  for(var k = 0; k < chunks.length; k++){ out.set(chunks[k], pos); pos += chunks[k].length; }
+  return out;
+}
+function docCaricaImg(file){
+  return new Promise(function(resolve){
+    var url = '';
+    try{ url = URL.createObjectURL(file); }catch(e){ resolve({ img: null, url: '' }); return; }
+    var img = new Image();
+    img.onload = function(){ resolve({ img: img, url: url }); };
+    img.onerror = function(){ resolve({ img: null, url: url }); };
+    try{ img.src = url; }catch(e){ resolve({ img: null, url: url }); }
+  });
+}
+async function docFileDaCanvas(cv, baseName, opts){
+  opts = opts || {};
+  if(!cv) return null;
+  var blob = await docCanvasBlob(cv, 'image/jpeg', opts.qualita || 0.82);
+  if(!blob) return null;
+  var base = docNomeBaseDoc(baseName || 'documento');
+  var pdf = opts.pdf === true;
+  var file = null;
+  if(pdf){
+    try{
+      var buf = await docBlobArrayBuffer(blob);
+      var bytes = docPdfDaJpeg(new Uint8Array(buf), cv.width || opts.w || 1000, cv.height || opts.h || 620);
+      file = new File([bytes], base + '.pdf', { type: 'application/pdf' });
+    }catch(e){ file = null; }
+  }
+  if(!file){ file = new File([blob], base + '.jpg', { type: 'image/jpeg' }); pdf = false; }
+  return {
+    file: file,
+    thumbBlob: blob,
+    meta: {
+      elaborato: true,
+      ritagliata: !!opts.ritagliata,
+      pdf: pdf,
+      qualita: opts.qualita || 0.82,
+      prima: Number(opts.prima) || 0,
+      originale: opts.originale || ''
+    }
+  };
+}
+async function docElaboraFileDoc(file){
+  var isPdf = /pdf/i.test(file.type || '') || /\.pdf$/i.test(file.name || '');
+  var origSize = Number(file.size) || 0;
+  var fallback = {
+    file: file, thumbBlob: null,
+    meta: { elaborato: false, ritagliata: false, pdf: isPdf, prima: origSize, originale: file.name || 'documento' }
+  };
+  if(isPdf) return fallback;
+  var loaded = null;
+  try{
+    loaded = await docCaricaImg(file);
+    if(!loaded || !loaded.img) return fallback;
+    var img = loaded.img;
+    var origW = img.naturalWidth || img.width || 0, origH = img.naturalHeight || img.height || 0;
+    if(!origW || !origH) return fallback;
+    var pvW = Math.min(360, origW), pvH = Math.max(1, Math.round(pvW * origH / origW));
+    var pv = document.createElement('canvas'); pv.width = pvW; pv.height = pvH;
+    var pctx = pv.getContext ? pv.getContext('2d', { willReadFrequently: true }) : null;
+    if(!pctx) return fallback;
+    pctx.fillStyle = '#fff'; pctx.fillRect(0, 0, pvW, pvH); pctx.drawImage(img, 0, 0, pvW, pvH);
+    var data = pctx.getImageData(0, 0, pvW, pvH).data;
+    var area = docAreaImmag(data, pvW, pvH);
+    var rect = docRettRitaglio(area, pvW, pvH);
+    var sx = 0, sy = 0, sw = origW, sh = origH, ritagliata = false;
+    if(rect){
+      var kx = origW / pvW, ky = origH / pvH;
+      sx = Math.max(0, Math.round(rect.x * kx)); sy = Math.max(0, Math.round(rect.y * ky));
+      sw = Math.min(origW - sx, Math.max(1, Math.round(rect.w * kx)));
+      sh = Math.min(origH - sy, Math.max(1, Math.round(rect.h * ky)));
+      if(sw >= origW * 0.35 && sh >= origH * 0.30 && sw * sh < origW * origH * 0.88) ritagliata = true;
+      else { sx = 0; sy = 0; sw = origW; sh = origH; }
+    }
+    var maxSide = 2000;
+    var scala = Math.min(1, maxSide / Math.max(sw, sh));
+    var dw = Math.max(1, Math.round(sw * scala)), dh = Math.max(1, Math.round(sh * scala));
+    var out = document.createElement('canvas'); out.width = dw; out.height = dh;
+    var octx = out.getContext ? out.getContext('2d') : null;
+    if(!octx) return fallback;
+    octx.fillStyle = '#fff'; octx.fillRect(0, 0, dw, dh);
+    octx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
+    var q = 0.82, blob = null;
+    for(var t = 0; t < 5; t++){
+      blob = await docCanvasBlob(out, 'image/jpeg', q);
+      if(blob && (blob.size <= 1.8 * 1024 * 1024 || q <= 0.44)) break;
+      q = Math.max(0.44, Math.round((q - 0.1) * 100) / 100);
+    }
+    if(!blob) return fallback;
+    var base = docNomeBaseDoc(file.name || 'documento');
+    var vuolePdf = docPdfAttivo();
+    var pdf = false, outFile = null;
+    if(vuolePdf){
+      try{
+        var buf = await docBlobArrayBuffer(blob);
+        var bytes = docPdfDaJpeg(new Uint8Array(buf), dw, dh);
+        outFile = new File([bytes], base + '.pdf', { type: 'application/pdf' });
+        pdf = true;
+      }catch(e){ outFile = null; }
+    }
+    if(!outFile){ outFile = new File([blob], base + '.jpg', { type: 'image/jpeg' }); pdf = false; }
+    return {
+      file: outFile, thumbBlob: blob,
+      meta: { elaborato: true, ritagliata: ritagliata, pdf: pdf, qualita: q, prima: origSize, originale: file.name || '' }
+    };
+  }catch(e){
+    return fallback;
+  }finally{
+    try{ if(loaded && loaded.url) URL.revokeObjectURL(loaded.url); }catch(e){}
+  }
+}
+
 window.__DOC_FILES = window.__DOC_FILES || {};
 function docIdentitaMeta(chi){
   state.ordine.docIdentita = state.ordine.docIdentita || {};
@@ -9004,82 +9276,103 @@ function docIdentitaMeta(chi){
    (objectURL del file scelto), se è un PDF l'icona con il nome. Prima c'era
    solo una riga di testo e non si capiva se il documento fosse allegato. */
 function docHint(chi){
-  const m = docIdentitaMeta(chi);
-  if(!m) return '<span style="color:var(--muted)">Nessun file</span>';
-  const prev = (window.__DOC_PREV || {})[chi];
-  const isPdf = /pdf/i.test(m.mime || '');
-  const mini = prev
-    ? '<img src="' + prev + '" alt="anteprima" style="display:block;max-width:100%;max-height:110px;border-radius:7px;border:1px solid #cfd8e6;margin:0 auto 4px">'
-    : '<div style="font-size:1.7rem;line-height:1.1">' + (isPdf ? '📄' : '🖼️') + '</div>';
-  return '<div style="text-align:center;padding:6px">' + mini
-    + '<div style="font-size:.7rem;line-height:1.25;word-break:break-word">✓ ' + ordEsc(m.nome || 'documento') + '</div>'
-    + '<div style="font-size:.66rem;color:var(--muted)">' + Math.round((m.size || 0) / 1024) + ' KB</div>'
-    + '<button class="btn-link" style="font-size:.72rem" onclick="rimuoviDoc(\'' + chi + '\')">togli</button></div>';
+  if(!docIdentitaMeta(chi)) return '<span style="color:var(--muted)">Nessun file</span>';
+  var prev = (window.__DOC_PREV || {})[chi];
+  var m = docIdentitaMeta(chi);
+  var kb = Math.max(1, Math.round((m.size || 0) / 1024));
+  var extra = '';
+  if(m.elaborato){
+    if(m.ritagliata) extra += ' <span class="doc-tag">✂ ritagliata</span>';
+    if(m.pdf) extra += ' <span class="doc-tag">PDF</span>';
+    if(m.prima && m.size && m.size < m.prima) extra += ' <span class="doc-tag">−' + Math.max(1, Math.round((1 - m.size / m.prima) * 100)) + '%</span>';
+  }
+  var thumb = prev
+    ? '<img src="' + prev + '" alt="" style="max-width:100%;max-height:110px;border-radius:8px;display:block;margin:0 0 6px">'
+    : '<div style="font-size:1.5rem">' + (/pdf/i.test(m.mime || '') ? '📄' : '🖼️') + '</div>';
+  return thumb
+    + '<div style="font-size:.75rem;line-height:1.3"><b>✓ ' + ordEsc(m.nome || 'documento') + '</b>' + extra
+    + '<br><span style="color:var(--muted)">' + kb + ' KB</span> <button type="button" class="btn-link" style="padding:0;font-size:.75rem" onclick="rimuoviDoc(\'' + chi + '\')">togli</button></div>';
 }
-/* aggiorna miniatura + riquadro di uno slot (fronte o retro) */
 function docAggiorna(chi){
   const h = document.getElementById('docHint-' + chi);
   if(h) h.innerHTML = docHint(chi);
   const b = document.getElementById('docBtn-' + chi);
   if(b){ const ok = !!docIdentitaMeta(chi); b.classList.toggle('ok', ok); }
 }
-function onDocFile(input, chi){
-  const f = (input.files || [])[0];
+async function onDocFile(input, chi){
+  var f = (input.files || [])[0];
   if(!f) return;
   if(f.size > 6 * 1024 * 1024){ alert('File troppo grande (max 6 MB): metti una foto più piccola o il PDF.'); input.value = ''; return; }
-  const ti = f.type || '';
+  var ti = f.type || '';
   if(!/^image\//.test(ti) && !/pdf/i.test(ti)){ alert('Serve una foto o un PDF del documento.'); input.value = ''; return; }
+  window.__DOC_SEQ = window.__DOC_SEQ || {};
+  var seq = (window.__DOC_SEQ[chi] || 0) + 1;
+  window.__DOC_SEQ[chi] = seq;
+  var h0 = document.getElementById('docHint-' + chi);
+  if(h0) h0.innerHTML = '<div style="font-size:.75rem">Elaboro il documento…</div>';
+  var out = null;
+  try{ out = await docElaboraFileDoc(f); }catch(e){ out = null; }
+  if(window.__DOC_SEQ[chi] !== seq) return;
+  if(!out || !out.file) out = { file: f, thumbBlob: null, meta: { elaborato: false, ritagliata: false, pdf: /pdf/i.test(f.name || '') || /pdf/i.test(ti), prima: f.size || 0, originale: f.name || 'documento' } };
+  f = out.file;
+  window.__DOC_FILES = window.__DOC_FILES || {};
   window.__DOC_FILES[chi] = f;
   state.ordine.docIdentita = state.ordine.docIdentita || {};
-  state.ordine.docIdentita[chi] = { nome: f.name, mime: ti || (/\.pdf$/i.test(f.name || '') ? 'application/pdf' : 'image/jpeg'), size: f.size };
-  /* nota 268: miniatura del file scelto (solo immagini) */
+  state.ordine.docIdentita[chi] = Object.assign({
+    nome: f.name,
+    mime: f.type || (/pdf/i.test(f.name || '') ? 'application/pdf' : 'image/jpeg'),
+    size: f.size
+  }, out.meta || {});
   window.__DOC_PREV = window.__DOC_PREV || {};
   if(window.__DOC_PREV[chi]){ try{ URL.revokeObjectURL(window.__DOC_PREV[chi]); }catch(e){} }
-  window.__DOC_PREV[chi] = /^image\//.test(ti) ? (function(){ try{ return URL.createObjectURL(f); }catch(e){ return ''; } })() : '';
-  const h = document.getElementById('docHint-' + chi);
+  var prevUrl = '';
+  if(out.thumbBlob){ try{ prevUrl = URL.createObjectURL(out.thumbBlob); }catch(e){} }
+  else if(/^image\//.test(ti)){ try{ prevUrl = URL.createObjectURL(f); }catch(e){} }
+  window.__DOC_PREV[chi] = prevUrl;
+  var h = document.getElementById('docHint-' + chi);
   if(h) h.innerHTML = docHint(chi);
   docAggiorna(chi);
   docAvviaLettura(chi, f);
-  toast('Documento d\'identità allegato alla pratica: parte all\'ufficio con la richiesta');
+  var msg = 'Documento d\'identità allegato alla pratica: parte all\'ufficio con la richiesta';
+  if(out.meta && out.meta.elaborato) msg = (out.meta.pdf ? 'Documento salvato in PDF leggero' : 'Documento ottimizzato') + (out.meta.ritagliata ? ' e ritagliato' : '') + ': controlla i dati letti qui sotto';
+  toast(msg);
 }
 function rimuoviDoc(chi){
-  window.__DOC_FILES[chi] = null;
-  state.ordine.docIdentita = state.ordine.docIdentita || {};
-  delete state.ordine.docIdentita[chi];
-  if(window.__DOC_PREV && window.__DOC_PREV[chi]){ try{ URL.revokeObjectURL(window.__DOC_PREV[chi]); }catch(e){} window.__DOC_PREV[chi] = ''; }
-  const h = document.getElementById('docHint-' + chi);
+  delete window.__DOC_FILES[chi];
+  if(state.ordine.docIdentita) delete state.ordine.docIdentita[chi];
+  window.__DOC_PREV = window.__DOC_PREV || {};
+  if(window.__DOC_PREV[chi]){ try{ URL.revokeObjectURL(window.__DOC_PREV[chi]); }catch(e){} }
+  delete window.__DOC_PREV[chi];
+  var h = document.getElementById('docHint-' + chi);
   if(h) h.innerHTML = docHint(chi);
   docAggiorna(chi);
   docPulisciLetto(chi);
-  const inp = document.getElementById('f-' + chi) || document.getElementById(chi === 'doc2' ? 'oDocFile2' : 'oDocFile');
+  window.__DOC_SEQ = window.__DOC_SEQ || {};
+  window.__DOC_SEQ[chi] = (window.__DOC_SEQ[chi] || 0) + 1;
+  var inp = document.getElementById('f-' + chi) || document.getElementById(chi === 'doc2' ? 'oDocFile2' : 'oDocFile');
   if(inp) inp.value = '';
 }
-/* nota 268: due caselle (fronte e retro) con anteprima. Vanno bene anche due
-   foto scattate col telefono: l'input image/* fa comparire "Fotocamera" nel
-   menu del browser (non forziamo capture, così resta possibile scegliere
-   dalla galleria o un PDF). */
 function docSlot(chi, titolo){
-  return '<div class="doc-slot">'
-    + '<button type="button" class="doc-slot-btn' + (docIdentitaMeta(chi) ? ' ok' : '') + '" id="docBtn-' + chi + '" onclick="document.getElementById(\'f-' + chi + '\').click()">'
-    +   '<span class="doc-slot-t">' + titolo + '</span><span class="doc-slot-i">＋</span>'
-    + '</button>'
-    + '<input id="f-' + chi + '" type="file" accept="image/*,application/pdf" style="display:none" onchange="onDocFile(this,\'' + chi + '\')">'
-    + '<div class="hint" id="docHint-' + chi + '" style="font-size:.72rem">' + docHint(chi) + '</div>'
+  return '<div class="doc-slot" id="docSlot-' + chi + '">'
+    + '<button type="button" class="doc-slot-btn" id="docBtn-' + chi + '" onclick="document.getElementById(\'f-' + chi + '\').click()">'
+    + '<span class="doc-slot-tit">' + titolo + ' <b>＋</b></span>'
+    + '<span class="doc-slot-sub">tocca per caricare</span></button>'
+    + '<input type="file" id="f-' + chi + '" accept="image/*,application/pdf" style="display:none" onchange="onDocFile(this,\'' + chi + '\')">'
+    + '<div class="hint" id="docHint-' + chi + '">' + docHint(chi) + '</div>'
     + '</div>';
 }
 function docBoxFronteRetro(chi, opts){
   opts = opts || {};
-  const sc = opts.scanner
-    ? ' <button type="button" class="btn-link" style="font-weight:600;font-size:.76rem" onclick="SCANNER.apri(\'doc\',\'' + chi + '\')">' + (typeof scLabel === 'function' ? scLabel('', 'Carica il documento') : 'Carica il documento') + '</button>'
-    : '';
-  return '<div style="margin-top:12px;font-size:.84rem;font-weight:700;color:var(--ink,#102a62)">Documento <b>fronte e retro</b>'
-    + '<span style="font-weight:600;color:var(--muted)"> — foto o PDF</span>' + sc + '</div>'
+  return '<div class="doc-box" style="margin-top:10px">'
+    + '<div class="doc-head"><b>Documento fronte e retro — foto o PDF</b>'
+    + (opts.scanner ? ' <button type="button" class="btn btn-ghost" style="padding:4px 8px;font-size:.75rem" onclick="SCANNER.apri(\'doc\',\'' + chi + '\')">📷 Scanner live</button>' : '')
+    + '</div>'
     + '<div class="doc-fr">' + docSlot(chi, 'Fronte') + docSlot(chi + 'Retro', 'Retro') + '</div>'
+    + '<label style="display:flex;align-items:center;gap:8px;margin:8px 0 4px;font-size:.8rem;cursor:pointer"><input type="checkbox" id="docPdfChk-' + chi + '" ' + (docPdfAttivo() ? 'checked' : '') + ' onchange="docPdfToggle(this.checked)"> Salva come PDF leggero (foto ritagliata e ricompressa)</label>'
     + '<div class="hint" style="margin-top:5px;font-size:.72rem;line-height:1.3">Serve la pagina con la <b>foto</b> e quella con i <b>dati</b>. Vanno bene anche due foto fatte col telefono: tocca il riquadro e scegli «Fotocamera».</div>'
-    + '<div id="docLetto-' + chi + '">' + docLettoHtml(chi) + '</div>';
+    + '<div id="docLetto-' + chi + '">' + docLettoHtml(chi) + '</div>'
+    + '</div>';
 }
-/* nota 78: bollette caricate nel wizard (se il cliente non le ha caricate prima):
-   stesso meccanismo del documento, partono come allegato all'email ufficio */
 function onBolFile(input, chi){
   const f = (input.files || [])[0];
   if(!f) return;
@@ -11579,6 +11872,61 @@ async function suiteCorpo(reale){
     suiteItem(g16, 'OCR documenti e test manuale disponibili nella suite', typeof ocrDocTestoServer === 'function' && typeof docTestEsegui === 'function' && typeof docSimulaContratto === 'function' && typeof docTestReset === 'function');
   }catch(e){ suiteItem(g16, 'Errore: ' + String(e && e.message || e).slice(0, 140), false); }
   suiteFine(g16);
+  /* ---------- 17 · Foto documento v8.0 (auto-ritaglio, PDF leggero, auto-scatto a fuoco) ---------- */
+  const g17 = suiteGruppo('17 · Foto documento (auto-ritaglio, PDF leggero, auto-scatto a fuoco)');
+  try{
+    const w17 = 64, h17 = 64;
+    const d17 = new Uint8ClampedArray(w17 * h17 * 4);
+    for(let y = 0; y < h17; y++) for(let x = 0; x < w17; x++){
+      const i17 = (y * w17 + x) * 4;
+      const bianco17 = x >= 12 && x < 52 && y >= 10 && y < 54;
+      const v17 = bianco17 ? 245 : 25;
+      d17[i17] = v17; d17[i17 + 1] = v17; d17[i17 + 2] = v17; d17[i17 + 3] = 255;
+    }
+    const a17 = docAreaImmag(d17, w17, h17);
+    suiteItem(g17, 'Rileva il bordo del documento (bbox chiara su sfondo scuro)', !!(a17 && a17.q > 0.4 && a17.w > 25 && a17.h > 25), 'q=' + (a17 && a17.q != null ? a17.q.toFixed(2) : '?') + ' bbox ' + Math.round(a17.w) + 'x' + Math.round(a17.h));
+    const r17 = docRettRitaglio(a17, w17, h17);
+    suiteItem(g17, 'Ritaglio prudente del foglio (margini inclusi)', !!(r17 && r17.x < 12 && r17.w > 35 && r17.h > 35), r17 ? (r17.w + 'x' + r17.h) : 'nessun ritaglio');
+    const u17 = new Uint8ClampedArray(w17 * h17 * 4); for(let k17 = 0; k17 < u17.length; k17++) u17[k17] = 128;
+    const ru17 = docRettRitaglio(docAreaImmag(u17, w17, h17), w17, h17);
+    suiteItem(g17, 'Nessun ritaglio su immagine uniforme/incerta (resta la foto intera)', ru17 === null);
+    const sharp17 = new Uint8ClampedArray(w17 * h17 * 4), flat17 = new Uint8ClampedArray(w17 * h17 * 4);
+    for(let y = 0; y < h17; y++) for(let x = 0; x < w17; x++){
+      const i17 = (y * w17 + x) * 4;
+      const v17 = ((x >> 1) & 1) ? 250 : 10;
+      sharp17[i17] = v17; sharp17[i17 + 1] = v17; sharp17[i17 + 2] = v17; sharp17[i17 + 3] = 255;
+      flat17[i17] = 128; flat17[i17 + 1] = 128; flat17[i17 + 2] = 128; flat17[i17 + 3] = 255;
+    }
+    const ns17 = docNitidezza(sharp17, w17, h17, { x: 8, y: 8, w: 48, h: 48 });
+    const nf17 = docNitidezza(flat17, w17, h17, { x: 8, y: 8, w: 48, h: 48 });
+    suiteItem(g17, 'Nitidezza: distingue documento a fuoco da immagine sfocata', ns17 >= 35 && nf17 < 1, 'nitido=' + ns17.toFixed(1) + ' piatto=' + nf17.toFixed(1));
+    const jpeg17 = new Uint8Array([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01, 0xFF, 0xD9]);
+    const pdf17 = docPdfDaJpeg(jpeg17, 2000, 1400);
+    let ps17 = ''; for(let k17 = 0; k17 < pdf17.length; k17++) ps17 += String.fromCharCode(pdf17[k17]);
+    const m17 = ps17.match(/startxref\s+(\d+)/);
+    const off17 = m17 ? parseInt(m17[1], 10) : -1;
+    const okPdf17 = ps17.slice(0, 8) === '%PDF-1.4' && ps17.indexOf('/Subtype /Image') >= 0 && ps17.indexOf('/Filter /DCTDecode') >= 0 && ps17.indexOf('/MediaBox [0 0 595.28 841.89]') >= 0 && off17 > 0 && ps17.slice(off17, off17 + 4) === 'xref' && ps17.slice(-6).indexOf('%%EOF') >= 0 && (ps17.match(/\d+ 0 obj/g) || []).length === 5;
+    suiteItem(g17, 'PDF leggero: header, JPEG /DCTDecode, pagina A4, xref e EOF validi', okPdf17, pdf17.length + ' byte');
+    const prevPdf17 = window.__DOC_PDF;
+    window.__DOC_PDF = undefined;
+    const def17 = docPdfAttivo();
+    docPdfToggle(false); const offPdf17 = docPdfAttivo();
+    docPdfToggle(true); const onPdf17 = docPdfAttivo();
+    if(prevPdf17 === undefined) delete window.__DOC_PDF; else window.__DOC_PDF = prevPdf17;
+    suiteItem(g17, 'PDF leggero attivo di default e disattivabile con la spunta', def17 === true && offPdf17 === false && onPdf17 === true);
+    const bakDoc17 = state.ordine && state.ordine.docIdentita;
+    state.ordine = state.ordine || {};
+    state.ordine.docIdentita = { doc: { nome: 'test.pdf', mime: 'application/pdf', size: 500, ritagliata: true, pdf: true, elaborato: true, prima: 2000 } };
+    const hint17 = docHint('doc');
+    if(bakDoc17) state.ordine.docIdentita = bakDoc17; else delete state.ordine.docIdentita;
+    suiteItem(g17, 'Anteprima: etichetta ritagliata, PDF e risparmio KB', hint17.indexOf('ritagliata') >= 0 && hint17.indexOf('PDF') >= 0 && hint17.indexOf('−75%') >= 0);
+    const box17 = docBoxFronteRetro('doc', { scanner: true });
+    suiteItem(g17, 'Checkbox «Salva come PDF leggero» presente nel riquadro documento', box17.indexOf('docPdfChk-doc') >= 0 && box17.indexOf('Salva come PDF leggero') >= 0 && box17.indexOf('id="docLetto-doc"') >= 0);
+    const src17 = String(scLoop) + String(scatta);
+    suiteItem(g17, 'Scanner live: auto-scatto solo con bordi + nitidezza (5 frame) e area scalata', src17.indexOf('docNitidezza') >= 0 && src17.indexOf('S.autoBusy') >= 0 && src17.indexOf('S.autoN') >= 0 && /W\s*\/\s*360/.test(src17));
+    suiteItem(g17, 'OCR documenti invariato (ocr_testo) e helper v8.0 presenti', typeof ocrDocTestoServer === 'function' && typeof docElaboraFileDoc === 'function' && typeof docFileDaCanvas === 'function');
+  }catch(e){ suiteItem(g17, 'Errore: ' + String(e && e.message || e).slice(0, 140), false); }
+  suiteFine(g17);
 }
 
 /* ================= CHECK LIST .xlsx per i gestori SENZA modulo cartaceo =================
@@ -14240,8 +14588,6 @@ function scParseVisura(testo){
     var v = $('scVid');
     if (!v || !v.videoWidth) { S.raf = requestAnimationFrame(scLoop); return; }
     var adesso = Date.now();
-    /* nota 145: inquadramento LIVE — per l'IBAN leggo il fotogramma in continuo e
-       quando il codice torna (checksum ok) scatto da solo e compilo */
     if (S.cat === 'iban' && !S.ocrBusy && adesso - (S.ocrLast || 0) > 1000) { S.ocrLast = adesso; scLiveIBAN(v); }
     if (adesso - S.last > 140) {
       S.last = adesso;
@@ -14255,18 +14601,59 @@ function scParseVisura(testo){
       S.area = a;
       var f = $('scFrame'), b = $('scBadge');
       if (f) {
-        f.style.left = (a.x / W * 100) + '%'; f.style.top = (a.y / H * 100) + '%';
-        f.style.width = (a.w / W * 100) + '%'; f.style.height = (a.h / H * 100) + '%';
+        f.style.left = (a.x / W * 100) + '%';
+        f.style.top = (a.y / H * 100) + '%';
+        f.style.width = (a.w / W * 100) + '%';
+        f.style.height = (a.h / H * 100) + '%';
+      }
+      var focus = 0;
+      if (S.cat === 'doc') {
+        focus = docNitidezza(d, W, H, a);
+        var autoOk = !S.autoBusy && a.q >= 0.5 && focus >= 35;
+        if (autoOk) {
+          S.autoN = (S.autoN || 0) + 1;
+          if (S.autoN >= 5) {
+            S.autoBusy = true; S.autoN = 0;
+            if (b) { b.className = 'sc-badge ok'; b.textContent = '✓ A fuoco: scatto automatico…'; }
+            try { scatta(); } catch (e) { S.autoBusy = false; }
+            return;
+          }
+        } else {
+          S.autoN = 0;
+        }
       }
       if (b) {
-        if (a.q >= 0.45) { b.className = 'sc-badge ok'; b.textContent = '✓ Inquadrato: tocca 📸 Scatta'; if (f) f.className = 'sc-frame'; }
-        else if (a.q >= 0.22) { b.className = 'sc-badge'; b.textContent = 'Avvicinati un po\' e cerca più luce'; if (f) f.className = 'sc-frame'; }
-        else { b.className = 'sc-badge warn'; b.textContent = 'Troppo scuro o troppo lontano: sposta il telefono'; if (f) f.className = 'sc-frame bad'; }
+        if (S.cat === 'doc') {
+          if (a.q >= 0.5 && focus >= 35) {
+            b.className = 'sc-badge ok';
+            b.textContent = S.autoN >= 3 ? '✓ A fuoco: scatto tra poco… tieni fermo' : '✓ A fuoco: tieni fermo… (scatto automatico)';
+            if (f) f.className = 'sc-frame';
+          } else if (a.q >= 0.35) {
+            b.className = 'sc-badge';
+            b.textContent = 'Inquadra il documento e tieni a fuoco';
+            if (f) f.className = 'sc-frame';
+          } else {
+            b.className = 'sc-badge warn';
+            b.textContent = 'Inquadra il documento con più luce';
+            if (f) f.className = 'sc-frame bad';
+          }
+        } else if (a.q >= 0.45) {
+          b.className = 'sc-badge ok';
+          b.textContent = '✓ Inquadrato: tocca 📸 Scatta';
+          if (f) f.className = 'sc-frame';
+        } else if (a.q >= 0.22) {
+          b.className = 'sc-badge';
+          b.textContent = 'Avvicinati un po\' e cerca più luce';
+          if (f) f.className = 'sc-frame';
+        } else {
+          b.className = 'sc-badge warn';
+          b.textContent = 'Troppo scuro o troppo lontano: sposta il telefono';
+          if (f) f.className = 'sc-frame bad';
+        }
       }
     }
     S.raf = requestAnimationFrame(scLoop);
   }
-
   /* nota 145: OCR LIVE per l'IBAN. Ogni secondo leggo un fotogramma piccolo (480 px):
 
      appena il codice torna col checksum, fermo tutto e scatto a piena risoluzione. */
@@ -14307,20 +14694,26 @@ function scParseVisura(testo){
     } catch (e) {} finally { S.ocrBusy = false; }
   }
   async function scatta() {
+    S.autoN = 0; S.autoBusy = false;
     var v = $('scVid');
     if (v && v.videoWidth) {
       var cv = document.createElement('canvas');
       var W = Math.min(1400, v.videoWidth), H = Math.round(W * v.videoHeight / v.videoWidth);
       cv.width = W; cv.height = H;
-      cv.getContext('2d', { willReadFrequently: true }).drawImage(v, 0, 0, W, H);
-      var a = S.area || scArea(cv.getContext('2d').getImageData(0, 0, W, H).data, W, H);
+      var ctx = cv.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(v, 0, 0, W, H);
+      var a = null;
+      if (S.area) {
+        var k = W / 360;
+        a = { x: S.area.x * k, y: S.area.y * k, w: S.area.w * k, h: S.area.h * k, q: S.area.q };
+      }
+      if (!a) a = scArea(ctx.getImageData(0, 0, W, H).data, W, H);
       scStopCamera();
       await scElabora(cv, a, 'foto scattata');
       return;
     }
     $('scFile').click();
   }
-
   async function scFile(f) {
     /* nota 116: la visura (e i documenti) spesso è un PDF: se ha il testo
        incorporato lo leggo直接, senza OCR */
@@ -14508,17 +14901,23 @@ function scParseVisura(testo){
       try { render(VIEW); } catch (e) {}
       toast('IBAN compilato dagli acquisiti');
     } else if (cat === 'doc') {
+      var dchi = S.chi || 'doc';
       var cv = ris.prep;
-      var file = null;
+      var out = null;
       try {
-        var blob = await new Promise(function (res) { cv.toBlob(res, 'image/jpeg', 0.9); });
-        if (blob) file = new File([blob], 'documento-scansionato.jpg', { type: 'image/jpeg' });
+        out = await docFileDaCanvas(cv, 'documento-scansionato', { pdf: docPdfAttivo(), ritagliata: true, originale: 'documento scansionato', prima: 0, qualita: 0.86 });
       } catch (e) {}
+      var file = out && out.file ? out.file : null;
       if (file) {
         window.__DOC_FILES = window.__DOC_FILES || {};
-        window.__DOC_FILES[chi || 'doc'] = file;
+        window.__DOC_FILES[dchi] = file;
         state.ordine.docIdentita = state.ordine.docIdentita || {};
-        state.ordine.docIdentita[chi || 'doc'] = { nome: file.name, mime: 'image/jpeg', size: file.size };
+        state.ordine.docIdentita[dchi] = Object.assign({ nome: file.name, mime: file.type || 'image/jpeg', size: file.size }, (out && out.meta) || {});
+        window.__DOC_PREV = window.__DOC_PREV || {};
+        if (window.__DOC_PREV[dchi]) { try { URL.revokeObjectURL(window.__DOC_PREV[dchi]); } catch (e) {} }
+        var prevUrl = '';
+        if (out && out.thumbBlob) { try { prevUrl = URL.createObjectURL(out.thumbBlob); } catch (e) {} }
+        window.__DOC_PREV[dchi] = prevUrl;
       }
       var co = scValore('cognome').trim(), no = scValore('nome').trim(), cf = scValore('cf').trim().toUpperCase();
       state.ordine.intestatario = state.ordine.intestatario || {};
@@ -14527,6 +14926,10 @@ function scParseVisura(testo){
       if (cf && !state.ordine.intestatario.cf) state.ordine.intestatario.cf = cf;
       chiudi();
       try { render(VIEW); } catch (e) {}
+      if (file) {
+        try { var hEl = document.getElementById('docHint-' + dchi); if (hEl) hEl.innerHTML = docHint(dchi); docAggiorna(dchi); } catch (e) {}
+        docAvviaLettura(dchi, file);
+      }
       toast('Documento acquisito: controlla i campi nel riepilogo');
     } else if (cat === 'visura') {
       var az = state.ordine.azienda || (state.ordine.azienda = {});
