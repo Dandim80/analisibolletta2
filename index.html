@@ -11122,9 +11122,187 @@ async function docTestEsegui(){
   window.__DOC_TEST_ULTIMO = { d, sim };
   out.innerHTML = docTestOutHtml(d, sim, tf.testo || '', tr.testo || '');
 }
+window.__DOC_TEST_CAM = window.__DOC_TEST_CAM || null;
+
+function docTestCamMsg(txt, cls){
+  var msg = document.getElementById('docTestCamMsg');
+  if(!msg) return;
+  msg.textContent = txt || '';
+  msg.style.color = cls === 'ok' ? '#0a7d32' : (cls === 'warn' ? '#b45309' : '');
+}
+
+function docTestCameraStop(){
+  var c = window.__DOC_TEST_CAM;
+  if(c){
+    try{ if(c.raf) cancelAnimationFrame(c.raf); }catch(e){}
+    try{ if(c.timer) clearTimeout(c.timer); }catch(e){}
+    try{ if(c.stream && c.stream.getTracks) c.stream.getTracks().forEach(function(t){ try{ t.stop(); }catch(e){} }); }catch(e){}
+    var v = document.getElementById('docTestVid');
+    if(v){ try{ v.pause(); }catch(e){} try{ v.srcObject = null; }catch(e){} }
+    window.__DOC_TEST_CAM = null;
+  }
+  docTestCamMsg('');
+}
+
+function docTestDisegnaContorno(ctx, dw, dh, w, h, a, color){
+  var sx = dw / w, sy = dh / h;
+  var x = a.x * sx, y = a.y * sy, ww = a.w * sx, hh = a.h * sy;
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(x, y, ww, hh);
+  var L = Math.max(12, Math.min(ww, hh) * 0.12);
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(x, y + L); ctx.lineTo(x, y); ctx.lineTo(x + L, y);
+  ctx.moveTo(x + ww - L, y); ctx.lineTo(x + ww, y); ctx.lineTo(x + ww, y + L);
+  ctx.moveTo(x + ww, y + hh - L); ctx.lineTo(x + ww, y + hh); ctx.lineTo(x + ww - L, y + hh);
+  ctx.moveTo(x + L, y + hh); ctx.lineTo(x, y + hh); ctx.lineTo(x, y + hh - L);
+  ctx.stroke();
+  ctx.restore();
+}
+
+async function docTestCamera(){
+  docTestCameraStop();
+  var wrap = document.getElementById('docTestCamWrap');
+  var vid = document.getElementById('docTestVid');
+  var cv = document.getElementById('docTestCanvas');
+  var out = document.getElementById('docTestOut');
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    docTestCamMsg('Fotocamera non disponibile in questo browser: usa «Carica foto/PDF» qui sopra.', 'warn');
+    return;
+  }
+  var ctx = cv && cv.getContext ? cv.getContext('2d') : null;
+  if(!wrap || !vid || !cv || !ctx){ docTestCamMsg('Anteprima fotocamera non disponibile in questo ambiente.', 'warn'); return; }
+  wrap.style.display = 'block';
+  docTestCamMsg('Attivo la fotocamera…');
+  if(out) out.innerHTML = '<div class="alert info">Fotocamera attiva: inquadra il documento e tienilo fermo.</div>';
+  try{
+    var stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    var cam = { stream: stream, raf: 0, timer: 0, autoN: 0, last: 0, busy: false, area: null, canvas: cv, video: vid };
+    window.__DOC_TEST_CAM = cam;
+    vid.srcObject = stream;
+    try{ await vid.play(); }catch(e){}
+    var loop = function(){
+      var c = window.__DOC_TEST_CAM;
+      if(!c || c !== cam) return;
+      if(document.getElementById('docTestCanvas') !== c.canvas){ docTestCameraStop(); return; }
+      var v = document.getElementById('docTestVid');
+      if(!v || !v.videoWidth){ c.raf = requestAnimationFrame(loop); return; }
+      var now = Date.now();
+      if(now - c.last >= 140 && !c.busy){
+        c.last = now;
+        var W = 360, H = Math.max(1, Math.round(360 * v.videoHeight / v.videoWidth));
+        var small = document.createElement('canvas');
+        small.width = W; small.height = H;
+        var sctx = small.getContext ? small.getContext('2d', { willReadFrequently: true }) : null;
+        if(!sctx){ c.raf = requestAnimationFrame(loop); return; }
+        sctx.drawImage(v, 0, 0, W, H);
+        var data = sctx.getImageData(0, 0, W, H).data;
+        var a = docAreaImmag(data, W, H);
+        var focus = docNitidezza(data, W, H, a);
+        c.area = a;
+        var DW = 640, DH = Math.max(1, Math.round(640 * v.videoHeight / v.videoWidth));
+        if(c.canvas.width !== DW || c.canvas.height !== DH){ c.canvas.width = DW; c.canvas.height = DH; }
+        var dctx = c.canvas.getContext('2d');
+        if(dctx){
+          dctx.drawImage(v, 0, 0, DW, DH);
+          var okQ = a.q >= 0.5, okF = focus >= 35;
+          var col = (okQ && okF) ? '#16a34a' : (okQ ? '#f59e0b' : '#ef4444');
+          if(a && a.w && a.h) docTestDisegnaContorno(dctx, DW, DH, W, H, a, col);
+        }
+        var okQ2 = a.q >= 0.5, okF2 = focus >= 35;
+        if(okQ2 && okF2){
+          c.autoN++;
+          if(c.autoN >= 5){
+            c.busy = true; c.autoN = 0;
+            docTestCamMsg('✓ A fuoco: scatto automatico…', 'ok');
+            c.timer = setTimeout(function(){ try{ docTestScatta(); }catch(e){} }, 120);
+            return;
+          }
+          docTestCamMsg('✓ A fuoco: tieni fermo… scatto tra poco (' + c.autoN + '/5)', 'ok');
+        } else {
+          c.autoN = 0;
+          if(!okQ2) docTestCamMsg('Inquadra il documento con più luce e bordi visibili', 'warn');
+          else docTestCamMsg('Tieni il documento fermo e a fuoco (nitidezza ' + Math.round(focus) + ')', 'warn');
+        }
+      }
+      c.raf = requestAnimationFrame(loop);
+    };
+    cam.raf = requestAnimationFrame(loop);
+  }catch(e){
+    docTestCameraStop();
+    docTestCamMsg('Fotocamera non disponibile: ' + String(e && e.message || e).slice(0, 90), 'warn');
+    if(out) out.innerHTML = '<div class="alert info">Puoi comunque usare «Carica foto/PDF» qui sopra.</div>';
+  }
+}
+
+async function docTestScatta(){
+  var cam = window.__DOC_TEST_CAM;
+  var v = document.getElementById('docTestVid');
+  var out = document.getElementById('docTestOut');
+  if(!cam || !v || !v.videoWidth){
+    docTestCamMsg('Fotocamera non attiva: premi «Apri fotocamera live».', 'warn');
+    return;
+  }
+  if(cam.busy && cam.scattoInCorso) return;
+  cam.busy = true; cam.scattoInCorso = true;
+  docTestCamMsg('Scatto in corso…', 'ok');
+  try{
+    var sw = v.videoWidth, sh = v.videoHeight;
+    var pvW = Math.min(360, sw), pvH = Math.max(1, Math.round(pvW * sh / sw));
+    var pv = document.createElement('canvas'); pv.width = pvW; pv.height = pvH;
+    var pctx = pv.getContext ? pv.getContext('2d', { willReadFrequently: true }) : null;
+    var sx = 0, sy = 0, cw = sw, ch = sh;
+    if(pctx){
+      try{
+        pctx.drawImage(v, 0, 0, pvW, pvH);
+        var pdata = pctx.getImageData(0, 0, pvW, pvH).data;
+        var a = docAreaImmag(pdata, pvW, pvH);
+        var rect = docRettRitaglio(a, pvW, pvH);
+        if(rect){
+          var kx = sw / pvW, ky = sh / pvH;
+          sx = Math.max(0, Math.round(rect.x * kx)); sy = Math.max(0, Math.round(rect.y * ky));
+          cw = Math.min(sw - sx, Math.max(1, Math.round(rect.w * kx)));
+          ch = Math.min(sh - sy, Math.max(1, Math.round(rect.h * ky)));
+        }
+      }catch(e){}
+    }
+    var maxSide = 2000, scala = Math.min(1, maxSide / Math.max(cw, ch));
+    var dw = Math.max(1, Math.round(cw * scala)), dh = Math.max(1, Math.round(ch * scala));
+    var oc = document.createElement('canvas'); oc.width = dw; oc.height = dh;
+    var octx = oc.getContext ? oc.getContext('2d') : null;
+    if(!octx) throw new Error('canvas non disponibile');
+    octx.fillStyle = '#fff'; octx.fillRect(0, 0, dw, dh);
+    octx.drawImage(v, sx, sy, cw, ch, 0, 0, dw, dh);
+    var blob = await docCanvasBlob(oc, 'image/jpeg', 0.86);
+    if(!blob) throw new Error('foto non codificata');
+    var fileName = 'documento-test-' + Date.now() + '.jpg';
+    var file = new File([blob], fileName, { type: 'image/jpeg' });
+    var dataUrl = '';
+    try{ dataUrl = await leggiBlobBase64(file); }catch(e){}
+    docTestCameraStop();
+    if(out) out.innerHTML = '<div class="alert info">Foto scattata: leggo il documento con Google OCR…</div>';
+    var r = await ocrDocTestoServer(file);
+    if(!r || !r.ok){
+      if(out) out.innerHTML = (dataUrl ? '<div style="text-align:center;margin-bottom:8px"><img src="' + dataUrl + '" style="max-width:100%;max-height:220px;border-radius:8px" alt="foto documento"></div>' : '') + '<div class="alert error">OCR documento non riuscito' + (r && r.errore ? ' (' + ordEsc(r.errore) + ')' : '') + ': riprova con una foto più nitida o usa «Carica foto/PDF».</div>';
+      return;
+    }
+    var d = parseDocumentoIdentita(r.testo || '', '');
+    var sim = docSimulaContratto('doc', d);
+    window.__DOC_TEST_ULTIMO = { d: d, sim: sim };
+    if(out) out.innerHTML = (dataUrl ? '<div style="text-align:center;margin-bottom:8px"><img src="' + dataUrl + '" style="max-width:100%;max-height:220px;border-radius:8px" alt="foto documento"></div>' : '') + docTestOutHtml(d, sim, r.testo || '', '');
+  }catch(e){
+    docTestCameraStop();
+    if(out) out.innerHTML = '<div class="alert error">Scatto non riuscito: ' + ordEsc(String(e && e.message || e).slice(0, 100)) + '</div>';
+  }
+}
+
 function docTestReset(){
-  const f = document.getElementById('docTestFronte'), r = document.getElementById('docTestRetro'), o = document.getElementById('docTestOut');
-  if(f) f.value = ''; if(r) r.value = '';
+  try{ docTestCameraStop(); }catch(e){}
+  var f = document.getElementById('docTestFronte'), r = document.getElementById('docTestRetro'), o = document.getElementById('docTestOut');
+  if(f) f.value = '';
+  if(r) r.value = '';
   if(o) o.innerHTML = '';
   window.__DOC_TEST_ULTIMO = null;
 }
@@ -11161,7 +11339,21 @@ function vSuite(){
         <button class="btn btn-primary" onclick="docTestEsegui()">Leggi documento e simula contratto</button>
         <button class="btn btn-ghost" onclick="docTestReset()">Pulisci test</button>
       </div>
-      <div id="docTestOut" style="margin-top:12px"></div>
+      <div style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--border)">
+      <div style="font-weight:700;margin-bottom:4px">📷 Prova fotocamera live (contorno + scatto automatico)</div>
+      <p class="sub" style="margin:0 0 8px">Mostra il contorno del documento appena lo inquadri e scatta da solo quando è a fuoco (come nel documento d'identità). Solo test: non salva il file e non modifica la richiesta.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <button class="btn btn-primary" type="button" onclick="docTestCamera()">📷 Apri fotocamera live</button>
+        <button class="btn btn-ghost" type="button" onclick="docTestScatta()">📸 Scatta ora</button>
+        <button class="btn btn-ghost" type="button" onclick="docTestCameraStop()">Chiudi fotocamera</button>
+      </div>
+      <div id="docTestCamWrap" style="display:none;position:relative;max-width:520px;margin:0 auto 8px">
+        <video id="docTestVid" autoplay playsinline muted style="display:none"></video>
+        <canvas id="docTestCanvas" width="640" height="360" style="width:100%;height:auto;border-radius:10px;background:#111;display:block"></canvas>
+      </div>
+      <div id="docTestCamMsg" class="hint" style="min-height:18px;text-align:center"></div>
+    </div>
+    <div id="docTestOut" style="margin-top:12px"></div>
     </div>
     <div id="suiteOut">${suiteHtml()}</div>
     </div>
