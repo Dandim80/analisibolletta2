@@ -3489,31 +3489,82 @@ function fpBrowser(){
     return f;
   }catch(e){ return 'anon'; }
 }
-/* nota 283 (v7.7z): OCR Google Drive via Apps Script (solo PDF fino a 5 MB).
-   Restituisce i dati letti dal server oppure null (si resta sul messaggio attuale). */
-async function ocrBollettaServer(file, onProg){
-  try{
-    const nome = String((file && file.name) || 'bolletta.pdf');
-    const mime = String((file && file.type) || '');
-    if(!(/\.pdf$/i.test(nome) || mime === 'application/pdf')) return null;
-    if(file && file.size && file.size > 5 * 1024 * 1024) return null;
-    if(onProg) onProg('Sto leggendo la scansione con Google OCR: può richiedere qualche decina di secondi…');
-    const b64 = await new Promise(res => {
-      try{
-        const rd = new FileReader();
-        rd.onload = () => res(String(rd.result || '').replace(/^data:[^,]*,/, ''));
-        rd.onerror = () => res('');
-        rd.readAsDataURL(file);
-      }catch(e){ res(''); }
-    });
-    if(!b64) return null;
-    const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-    const to = ctrl ? setTimeout(() => { try{ ctrl.abort(); }catch(e){} }, 90000) : null;
-    const r = await fetch(GOOGLE_SCRIPT_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ mode: 'ocr_bolletta', nome: nome, b64: b64, fp: fpBrowser(), prezzi: prezziMercatoBrowser() }),
-      signal: ctrl ? ctrl.signal : undefined
+/* nota 283 (v7.7z): OCR Google Drive via Apps Script (PDF e foto JPEG/PNG fino a 5 MB).
+   Le foto grandi vengono ridimensionate/compresse in JPEG nel browser.
+   Restituisce i dati letti dal server oppure null (si resta sul messaggio attuale). */
+async function comprimiFotoOcr(file){
+  let url = '';
+  try{
+    url = URL.createObjectURL(file);
+    const img = await new Promise((res, rej) => {
+      try{
+        const im = new Image();
+        im.onload = () => res(im);
+        im.onerror = () => rej(new Error('foto'));
+        im.src = url;
+      }catch(e){ rej(e); }
+    });
+    const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+    if(!w || !h) return null;
+    const sc = Math.min(1, 2200 / Math.max(w, h));
+    const cw = Math.max(1, Math.round(w * sc)), ch = Math.max(1, Math.round(h * sc));
+    const cv = document.createElement('canvas');
+    cv.width = cw; cv.height = ch;
+    const cx = cv.getContext('2d');
+    if(!cx) return null;
+    cx.fillStyle = '#fff'; cx.fillRect(0, 0, cw, ch);
+    cx.drawImage(img, 0, 0, cw, ch);
+    let q = 0.85;
+    for(let i = 0; i < 6; i++){
+      const b = await new Promise(res => { try{ cv.toBlob(res, 'image/jpeg', q); }catch(e){ res(null); } });
+      if(b && b.size <= 4.5 * 1024 * 1024) return { blob: b, nome: String((file && file.name) || 'foto').replace(/\.[^.]+$/, '') + '.jpg' };
+      q -= 0.1;
+      if(q < 0.4) break;
+    }
+  }catch(e){} finally{ try{ if(url) URL.revokeObjectURL(url); }catch(e){} }
+  return null;
+}
+function leggiBlobBase64(blob){
+  return new Promise(res => {
+    try{
+      const rd = new FileReader();
+      rd.onload = () => res(String(rd.result || ''));
+      rd.onerror = () => res('');
+      rd.readAsDataURL(blob);
+    }catch(e){ res(''); }
+  });
+}
+async function ocrBollettaServer(file, onProg){
+  try{
+    let nome = String((file && file.name) || 'bolletta.pdf');
+    let mime = String((file && file.type) || '').toLowerCase();
+    const isPdf = /\.pdf$/i.test(nome) || mime === 'application/pdf';
+    const isImg = /^image\//i.test(mime) || /\.(jpe?g|png|webp)$/i.test(nome);
+    if(!isPdf && !isImg) return null;
+    let blob = file;
+    if(isPdf){
+      if(file && file.size && file.size > 5 * 1024 * 1024) return null;
+      mime = 'application/pdf';
+    } else {
+      const giaOk = (mime === 'image/jpeg' || mime === 'image/png') && (!file.size || file.size <= 4.5 * 1024 * 1024);
+      if(!giaOk){
+        const c = await comprimiFotoOcr(file);
+        if(!c) return null;
+        blob = c.blob; nome = c.nome; mime = 'image/jpeg';
+      }
+      if(blob && blob.size && blob.size > 5 * 1024 * 1024) return null;
+    }
+    if(onProg) onProg('Sto leggendo la foto con Google OCR: può richiedere qualche decina di secondi…');
+    const rawB64 = await leggiBlobBase64(blob);
+    const b64 = String(rawB64 || '').replace(/^data:[^,]*,/, '');
+    if(!b64) return null;
+    const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const to = ctrl ? setTimeout(() => { try{ ctrl.abort(); }catch(e){} }, 90000) : null;
+    const r = await fetch(GOOGLE_SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ mode: 'ocr_bolletta', nome: nome, mime: mime, b64: b64, fp: fpBrowser(), prezzi: prezziMercatoBrowser() }),
+      signal: ctrl ? ctrl.signal : undefined
     });
     if(to) clearTimeout(to);
     if(!(r && r.ok)) return null;
@@ -3687,18 +3738,43 @@ async function analizzaBollettaBrowser(file, onProg, opt){
   return d;
 }
 async function analizzaImgBrowser(file, opt){
-  /* nota 146v9bis: le foto non si OCRano d'ufficio — su telefono la lettura
-     bloccava la pagina. Il file resta allegato e i dati si inseriscono a mano. */
-  if(opt && opt.ocr === false){ segnalaBollettaNonLetta(file, 'foto o immagine: non leggibile in questa versione', ''); return { __scansione: true, gestore: '', pagine: 1 }; }
-  const T = await tesseractBrowser();
-  const o = await T.recognize(file);
-  window.__BOL_TXT_ULT = { testo: o.data.text, file: (file && file.name) || '', ocr: true };
-  const d = parseBollettaText(o.data.text);
-  d.gestore = findOperatore(o.data.text);
-  d.pagine = 1;
-  applicaGestoriMateria(d, o.data.text);
-  arricchisciPrezzo(d, o.data.text);
-  return d;
+  /* foto/immagini: prima OCR Google Drive (stesse guardie e prezzi del PDF), 
+     poi fallback Tesseract nel browser. opt.ocr === false disattiva la lettura. */
+  if(opt && opt.ocr === false){ segnalaBollettaNonLetta(file, 'foto o immagine: lettura automatica disattivata', ''); return { __scansione: true, gestore: '', pagine: 1 }; }
+  const onProg = opt && opt.onProg;
+  const vuoto = d => !(d.kwh_anno || d.smc_anno || d.kwh || d.smc || d.attuale_kwh || d.attuale_smc || d.vendita_kwh || d.vendita_smc || d.totale_fattura);
+  let d = null;
+  try{ d = await ocrBollettaServer(file, onProg); }catch(e){ d = null; }
+  if(d){
+    if(onProg) onProg('Analizzo consumi, prezzi, intestatario e scadenze…');
+    const _tx = String(d.__testoOCR || '');
+    window.__BOL_TXT_ULT = { testo: _tx, file: (file && file.name) || '', ocr: true };
+    d.pagine = d.pagine || 1;
+    d.__evidenze = null;
+    if(!d.gestore) d.gestore = String(d.operatore || '');
+    if(_tx) applicaGestoriMateria(d, _tx);
+    sistemaLetturaOcr(d);
+    if(!vuoto(d)) return d;
+  }
+  try{
+    const T = await tesseractBrowser();
+    const o = await T.recognize(file);
+    const txt = String((o && o.data && o.data.text) || '');
+    window.__BOL_TXT_ULT = { testo: txt, file: (file && file.name) || '', ocr: true };
+    const dd = parseBollettaText(txt);
+    dd.gestore = findOperatore(txt);
+    dd.pagine = 1;
+    applicaGestoriMateria(dd, txt);
+    if(vuoto(dd)){
+      segnalaBollettaNonLetta(file, d ? 'foto: OCR Google senza consumi' : 'foto: OCR non riuscito', txt);
+      return { __scansione: true, gestore: '', pagine: 1 };
+    }
+    arricchisciPrezzo(dd, txt);
+    return dd;
+  }catch(e){
+    segnalaBollettaNonLetta(file, d ? 'foto: OCR Google senza consumi' : 'foto: OCR non riuscito', '');
+    return { __scansione: true, gestore: '', pagine: 1 };
+  }
 }
 /* STIMA DELLA MATERIA QUANDO LA BOLLETTA È UNA SCANSIONE (non leggibile):
    consumi medi italiani + prezzo variabile di mercato (PUN+0,03 / PSV+0,15).
@@ -4158,7 +4234,7 @@ async function inviaBollette(){
             let dati = null;
             showProg(4 + Math.round(++nn / (tutti.length + 1) * 58), 'Leggo ' + f.name + ' (' + nn + ' di ' + tutti.length + ')…');
             if(/\.pdf$/i.test(f.name) || f.type === 'application/pdf') dati = await analizzaBollettaBrowser(f, t => showProg(4 + Math.round(nn / (tutti.length + 1) * 58) + 6, t));
-            else if(f.type.startsWith('image/')) dati = await analizzaImgBrowser(f, { ocr: false });
+            else if(f.type.startsWith('image/')) dati = await analizzaImgBrowser(f, { ocr: true, onProg: t => showProg(4 + Math.round(nn / (tutti.length + 1) * 58) + 6, t) });
             if(dati && dati.__dual && dati.__dual.length === 2){
               /* dualla nel medesimo PDF: DUE bollette, tipo dal CONTENUTO (luce/gas) */
               risultati[mio] = dati.__dual.map((dx, ix) => ({ file: f.name + (ix ? ' — gas' : ' — luce'), tipo: ix ? 'gas' : 'luce', gestore: dx.gestore, dati: dx }));
@@ -8363,6 +8439,562 @@ function ordErrore(id, msg){
    in state vanno solo i metadati così il salvataggio della sessione
    resta leggero; il base64 si legge al volo quando si invia. La foto
    vola SOLO all'ufficio con l'email della richiesta (mai al cliente). */
+/* -------- Documento d'identita': parser OCR (CIE elettronica, CIE cartacea, patente) -------- */
+function parseDocumentoIdentita(fronte, retro){
+  const MESI_CF = 'ABCDEHLMPRST';
+  const ODD = {0:1,1:0,2:5,3:7,4:9,5:13,6:15,7:17,8:19,9:21,A:1,B:0,C:5,D:7,E:9,F:13,G:15,H:17,I:19,J:21,K:2,L:4,M:18,N:20,O:11,P:3,Q:6,R:8,S:12,T:14,U:16,V:10,W:22,X:25,Y:24,Z:23};
+  const EVEN = {0:0,1:1,2:2,3:3,4:4,5:5,6:6,7:7,8:8,9:9,A:0,B:1,C:2,D:3,E:4,F:5,G:6,H:7,I:8,J:9,K:10,L:11,M:12,N:13,O:14,P:15,Q:16,R:17,S:18,T:19,U:20,V:21,W:22,X:23,Y:24,Z:25};
+  const LETT = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  function cfCheckChar(first15){
+    let s = 0;
+    for (let i = 0; i < 15; i++) s += (i % 2 !== 0) ? EVEN[first15[i]] : ODD[first15[i]];
+    return LETT[s % 26];
+  }
+  function cfValido(cf){
+    if (!/^[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]$/.test(cf)) return false;
+    return cfCheckChar(cf.slice(0, 15)) === cf[15];
+  }
+  function cfPlausibile(cf){
+    if (!cfValido(cf)) return false;
+    if (MESI_CF.indexOf(cf[8]) < 0) return false;
+    let g = parseInt(cf.slice(9, 11), 10); if (g > 40) g -= 40;
+    if (g < 1 || g > 31) return false;
+    const a = parseInt(cf.slice(6, 8), 10);
+    const yy = a > 30 ? 1900 + a : 2000 + a;
+    return yy >= 1900 && yy <= new Date().getFullYear();
+  }
+  function pulisciCf(c){
+    return String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  }
+  function riparaCf(cand){
+    const c = pulisciCf(cand);
+    if (c.length !== 16) return '';
+    if (cfPlausibile(c)) return c;
+    const A = c.split('');
+    const lettera = ch => ({ '0': 'O', '1': 'I', '2': 'Z', '5': 'S', '8': 'B', '6': 'G' }[ch] || ch);
+    const cifra = ch => ({ 'O': '0', 'Q': '0', 'D': '0', 'I': '1', 'L': '1', 'T': '1', 'S': '5', 'B': '8', 'G': '6', 'Z': '2' }[ch] || ch);
+    for (let i = 0; i <= 5; i++) A[i] = lettera(A[i]);
+    for (const i of [6,7,9,10,12,13,14]) A[i] = cifra(A[i]);
+    A[8] = lettera(A[8]); A[11] = lettera(A[11]); A[15] = lettera(A[15]);
+    let r = A.join('');
+    if (cfPlausibile(r)) return r;
+    const first15 = r.slice(0, 15);
+    if (/^[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}$/.test(first15)) {
+      const fix = first15 + cfCheckChar(first15);
+      if (cfPlausibile(fix)) return fix;
+    }
+    return '';
+  }
+  function estraiCf(testo){
+    const T = String(testo || '').toUpperCase();
+    const reLab = /CODICE\s*(?:FISCALE|FISC\.?)?|FISCAL\s*CODE|C\.?\s*F\.?\s*[:.]?/g;
+    let m;
+    while ((m = reLab.exec(T))) {
+      const w = T.slice(m.index, m.index + 140);
+      const mm = w.match(/([A-Z0-9][A-Z0-9 .\-]{14,28}[A-Z0-9])/g) || [];
+      for (const raw of mm) {
+        const r = riparaCf(raw);
+        if (r) return r;
+      }
+    }
+    const tok = T.match(/[A-Z0-9]{16}/g) || [];
+    for (const t of tok) { const r = riparaCf(t); if (r) return r; }
+    return '';
+  }
+  function dataIt(s){
+    const m = String(s || '').match(/(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})/);
+    if (!m) return '';
+    let y = +m[3];
+    if (m[3].length === 2) y = y > 30 ? 1900 + y : 2000 + y;
+    const g = +m[1], me = +m[2];
+    if (g < 1 || g > 31 || me < 1 || me > 12) return '';
+    return String(g).padStart(2, '0') + '/' + String(me).padStart(2, '0') + '/' + y;
+  }
+  function dataTs(d){
+    const m = String(d || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    return m ? new Date(+m[3], +m[2] - 1, +m[1]).getTime() : 0;
+  }
+  function titolo(s){ return String(s || '').trim().replace(/\s+/g, ' ').slice(0, 80); }
+  const STOP = /REPUBBLICA|ITALIANA|MINISTERO|DELL.?INTERNO|CARTA\s+DI\s+IDENTIT|IDENTITY\s+CARD|COMUNE|MUNICIPALIT|COGNOME|SURNAME|\bNOME\b|\bNAME\b|NASCITA|BIRTH|SESSO|STATURA|HEIGHT|EMISSIONE|ISSUING|CITTADINANZA|NATIONALITY|SCADENZA|EXPIRY|FIRMA|SIGNATURE|CODICE|FISCALE|FISCAL|INDIRIZZO|RESIDENZA|RESIDENCE|ESTREMI|ATTO|PATENTE|GUIDA|REPVBBLICA|CONNOTATI|CONTRASSEGNI|SINDACO|TITOLARE|FOTOTESSERA|TESSERA|SANITARIA|REGIONALE|EUROPEA|ASSICURAZIONE|MALATTIA/i;
+  const NON_NOME = /^(?:DI|DEL|DELLA|DELLO|DEI|DEGLI|DELLE|DA|A|AL|IN|CON|PER|E|ED|O|IL|LO|LA|I|GLI|LE|VIA|VIALE|CORSO|PIAZZA|STRADA|VICOLO|LARGO|COMUNE|PROVINCIA|ITALIA|ITALIANA|ITALIANO|MASCHIO|FEMMINA|MASCHILE|FEMMINILE)$/i;
+  function valoreNome(r){
+    r = String(r || '').replace(/^[\s:./|,\-]+/, '').replace(/[\s:./|,\-]+$/, '').replace(/\s+/g, ' ').trim();
+    if (r.length < 2 || r.length > 45) return '';
+    if (!/^[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ'’ .-]+$/.test(r)) return '';
+    if (STOP.test(r)) return '';
+    if (r.split(/\s+/).every(w => NON_NOME.test(w))) return '';
+    if (r.split(/\s+/).length > 4) return '';
+    return r.toUpperCase();
+  }
+  function righeDi(t){
+    return String(t || '').replace(/\r/g, '').replace(/[ \t]+/g, ' ')
+      .split('\n').map(l => l.trim()).filter(Boolean);
+  }
+  function cercaNome(righe, tipo){
+    const out = { cognome: '', nome: '' };
+    const isCie = (tipo !== 'cartacea' && tipo !== 'patente');
+    const reCog = isCie ? /\bCOGNOME\s*(?:[\/|]\s*)?(?:SURNAME)?[.:\s-]*/i : /\bCognome[.:\s-]*/i;
+    const reNom = isCie ? /\bNOME\s*(?:[\/|]\s*)?(?:NAME)?[.:\s-]*/i : /\bNome[.:\s-]*/i;
+    const prendi = (re, altroLabel) => {
+      for (let i = 0; i < righe.length; i++) {
+        const line = righe[i];
+        const m = line.match(re);
+        if (!m) continue;
+        let rest = line.slice(m.index + m[0].length).trim();
+        let v = valoreNome(rest);
+        if (v) return v;
+        const pre = line.slice(0, m.index).trim();
+        const vp = valoreNome(pre);
+        if (vp && !STOP.test(pre)) return vp;
+        if (altroLabel && i + 1 < righe.length && altroLabel.test(righe[i + 1]) && i > 0) {
+          const vprev = valoreNome(righe[i - 1]);
+          if (vprev) return vprev;
+        }
+        for (let j = i + 1; j <= Math.min(i + 3, righe.length - 1); j++) {
+          if (altroLabel && altroLabel.test(righe[j])) continue;
+          const vv = valoreNome(righe[j]);
+          if (vv) return vv;
+        }
+        if (i > 0) {
+          const vv = valoreNome(righe[i - 1]);
+          if (vv) return vv;
+        }
+      }
+      return '';
+    };
+    out.cognome = prendi(reCog, reNom);
+    out.nome = prendi(reNom, reCog);
+    if (!out.nome && out.cognome) {
+      for (let i = 0; i < righe.length - 1; i++) {
+        if (reCog.test(righe[i]) && valoreNome(righe[i].replace(reCog, '')) === out.cognome) {
+          for (let j = i + 1; j <= Math.min(i + 2, righe.length - 1); j++) {
+            if (reNom.test(righe[j])) continue;
+            const vv = valoreNome(righe[j]);
+            if (vv && vv !== out.cognome) { out.nome = vv; break; }
+          }
+          break;
+        }
+      }
+    }
+    if (!out.cognome && out.nome) {
+      for (let i = 1; i < righe.length; i++) {
+        if (reNom.test(righe[i])) {
+          const vv = valoreNome(righe[i - 1]);
+          if (vv && vv !== out.nome) { out.cognome = vv; break; }
+        }
+      }
+    }
+    return out;
+  }
+  function cercaNascita(righe){
+    let luogo = '', data = '';
+    for (let i = 0; i < righe.length; i++) {
+      if (!/LUOGO\s+E\s+DATA\s+DI\s+NASCITA|PLACE\s+AND\s+DATE\s+OF\s+BIRTH/i.test(righe[i])) continue;
+      for (let j = i; j <= Math.min(i + 5, righe.length - 1); j++) {
+        let line = righe[j]
+          .replace(/LUOGO\s+E\s+DATA\s+DI\s+NASCITA/ig, '')
+          .replace(/PLACE\s+AND\s+DATE\s+OF\s+BIRTH/ig, '')
+          .replace(/\b(?:DATA\s+DI\s+NASCITA|DATE\s+OF\s+BIRTH|NASCITA|BIRTH)\b/ig, '')
+          .replace(/^[\s:./|-]+|[\s:./|-]+$/g, '').trim();
+        if (!line) continue;
+        if (/^(?:SESSO|SEX|STATURA|HEIGHT|EMISSIONE|ISSUING|FIRMA|CITTADINANZA)\b/i.test(line)) break;
+        let m = line.match(/^([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'’ .\-]{1,40}?)\s*\(([A-Z]{2})\)\s*(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4})/);
+        if (!m) m = line.match(/^([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'’ .\-]{1,40}?)\s+(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4})/);
+        if (m) {
+          const g2 = m[2] && /^[A-Z]{2}$/.test(m[2]) ? m[2] : '';
+          const gd = g2 ? m[3] : m[2];
+          if (!/NASCITA|BIRTH|PLACE|DATE|SESSO|SEX/i.test(m[1]) && !/NASCITA|BIRTH|PLACE|DATE/i.test(gd)) {
+            luogo = titolo(m[1] + (g2 ? ' (' + g2 + ')' : '')); data = dataIt(gd); break;
+          }
+        }
+      }
+      if (data) break;
+    }
+    if (!data) {
+      for (let i = 0; i < righe.length; i++) {
+        const m = righe[i].match(/\bnato\s+il[.:\s-]*/i);
+        if (!m) continue;
+        let dRaw = righe[i].slice(m.index + m[0].length);
+        let dm = dRaw.match(/(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4})/);
+        if (!dm && i + 1 < righe.length) { dRaw = righe[i + 1]; dm = dRaw.match(/(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4})/); }
+        if (!dm) continue;
+        data = dataIt(dm[1]);
+        let aTesto = dRaw.replace(dm[0], ' ');
+        let ma = aTesto.match(/\ba\s+([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'’ .\-]{1,30})/i);
+        if (ma) luogo = titolo(ma[1].replace(/[.\s]+$/, '')).replace(/[.\s]+$/, '');
+        if (!luogo) {
+          for (let j = i + 1; j <= Math.min(i + 12, righe.length - 1); j++) {
+            const rr = righe[j];
+            if (rr === dRaw) continue;
+            if (/Cittadinanza|Residenza|Stato\s+civile|CONNOTATI|Professione/i.test(rr)) break;
+            const m2 = rr.match(/\ba\s+([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'’ .\-]{2,30})\.*\s*$/i);
+            if (m2 && !STOP.test(m2[1])) { luogo = titolo(m2[1].replace(/[.\s]+$/, '')); break; }
+            if (/^[A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ'’ .\-]{2,30}$/.test(rr) && !STOP.test(rr) && !/^(?:ATTO|P|S|A|I|AL|ANNO)$/i.test(rr.trim())) {
+              luogo = titolo(rr.replace(/[.\s]+$/, '')); break;
+            }
+          }
+        }
+        break;
+      }
+    }
+    return { luogo_nascita: luogo, data_nascita: data };
+  }
+  function tutteLeDate(righe){
+    const out = [];
+    for (let i = 0; i < righe.length; i++) {
+      const re = /(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4})/g;
+      let m;
+      while ((m = re.exec(righe[i]))) {
+        const d = dataIt(m[1]); if (!d) continue;
+        out.push({ data: d, i, pos: righe.slice(0, i).join('\n').length + m.index, riga: righe[i] });
+      }
+    }
+    return out;
+  }
+  function cercaEmissioneEScadenza(righe, nascita){
+    const date = tutteLeDate(righe);
+    let scadenza = '';
+    for (let i = 0; i < righe.length; i++) {
+      if (/SCADENZA|EXPIRY|scade\s+il/i.test(righe[i])) {
+        const win = righe.slice(i, Math.min(i + 3, righe.length)).join(' ');
+        const m = win.match(/(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4})/);
+        if (m) { scadenza = dataIt(m[1]); if (scadenza) break; }
+      }
+    }
+    const dn = nascita ? dataTs(nascita) : 0;
+    const anni = d => { const t = dataTs(d); if (!t || !dn) return 0; return (t - dn) / 31557600000; };
+    const oggi = Date.now();
+    for (let i = 0; i < righe.length; i++) {
+      if (!/EMISSIONE|ISSUING/i.test(righe[i])) continue;
+      const cand = date.find(x => x.i >= i && x.i <= i + 6 && x.data !== nascita && x.data !== scadenza && x.data !== '');
+      if (cand) return { data_emissione: cand.data, scadenza };
+    }
+    for (const d of date) {
+      if (d.data === nascita || d.data === scadenza) continue;
+      const aw = anni(d.data);
+      if (aw >= 5 && dataTs(d.data) <= oggi + 86400000 && !/nato\s+il/i.test(d.riga)) {
+        if (/emission|rilasci|sindaco|firma|comune|^\s*[A-Za-zÀ-ÖØ-öø-ÿ' ]+[,.\s]+\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{4}/i.test(d.riga) || date.length <= 4) {
+          return { data_emissione: d.data, scadenza };
+        }
+      }
+    }
+    const cands = date.filter(d => d.data !== nascita && d.data !== scadenza && dataTs(d.data) <= oggi + 86400000 && anni(d.data) >= 5)
+      .sort((a, b) => dataTs(b.data) - dataTs(a.data));
+    return { data_emissione: cands.length ? cands[0].data : '', scadenza };
+  }
+  function cercaComuneEmissione(righe){
+    for (let i = 0; i < righe.length; i++) {
+      const r = righe[i];
+      if (!/\bCOM[UV]NE\s+DI\b|\bMUNICIPALITY\b/i.test(r)) continue;
+      let m = r.match(/\bMUNICIPALITY\b[.:\s-]*(.*)$/i);
+      if (m) {
+        let v = valoreNome(m[1]);
+        if (v) return v;
+      }
+      m = r.match(/\bCOM[UV]NE\s+DI\b[.:\s-]*(.*)$/i);
+      if (m) {
+        let v = valoreNome(m[1]);
+        if (v) return v;
+      }
+      for (let j = i + 1; j <= Math.min(i + 2, righe.length - 1); j++) {
+        const rr = righe[j];
+        if (/MUNICIPALITY|CARTA|IDENTIT|REPUBBLICA|MINISTERO/i.test(rr)) continue;
+        if (/^[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'’ .\-]{1,35}$/.test(rr) && !STOP.test(rr)) return titolo(rr);
+      }
+    }
+    return '';
+  }
+  function cercaNumero(testo, tipo){
+    const T = String(testo || '');
+    if (tipo === 'patente') {
+      const m = T.match(/(?:^|\n)\s*5\.?\s*([A-Z0-9]{8,14})\b/i) || T.match(/\b([A-Z]{1}[0-9]{2}[A-Z0-9]{6,10})\b/);
+      return m ? m[1].toUpperCase() : '';
+    }
+    const mCie = T.toUpperCase().match(/\bCA\s?(\d{5})\s?([A-Z0-9]{2})\b/);
+    if (mCie) return 'CA' + mCie[1] + mCie[2];
+    const mMrz = T.toUpperCase().match(/C<ITA\s?([A-Z0-9]{2}\d{5}[A-Z0-9]{2})/);
+    if (mMrz) return mMrz[1];
+    const mAx = T.toUpperCase().match(/\bAX\s?(\d{6,8})\b/);
+    if (mAx) return 'AX' + mAx[1];
+    return '';
+  }
+  function cercaIndirizzo(righe, tipo){
+    for (let i = 0; i < righe.length; i++) {
+      if (!/INDIRIZZO\s+DI\s+RESIDENZA|RESIDENCE/i.test(righe[i])) continue;
+      let rest = righe[i].replace(/.*(?:INDIRIZZO\s+DI\s+RESIDENZA|RESIDENCE)\s*[\/]?/i, '').trim();
+      const parts = [];
+      if (rest && /VIA|VIALE|CORSO|PIAZZA|P\.ZZA|STRADA|VICOLO|LARGO|LOC\.|LOCALIT|FRAZIONE/i.test(rest)) parts.push(rest);
+      for (let j = i + 1; j <= Math.min(i + 4, righe.length - 1); j++) {
+        const rr = righe[j];
+        if (/CODICE|FISCAL|ESTREMI|ATTO\s+DI\s+NASCITA|REPUBBLICA|COGNOME\s+E\s+NOME/i.test(rr)) { if (parts.length) break; else continue; }
+        if (/VIA|VIALE|CORSO|PIAZZA|P\.ZZA|STRADA|VICOLO|LARGO|LOC\.|LOCALIT|FRAZIONE|CONTRADA/i.test(rr) && /\d/.test(rr)) { parts.push(rr); break; }
+        if (parts.length && /^\(?[A-Z]{2}\)?$/.test(rr.trim())) { parts.push(rr.trim()); break; }
+      }
+      if (parts.length) return titolo(parts.join(' ').replace(/\s+/g, ' ').replace(/\s*,\s*/g, ', '));
+    }
+    let comune = '';
+    let via = '';
+    for (let i = 0; i < righe.length; i++) {
+      const r = righe[i];
+      let m = r.match(/\bResidenza[.:\s-]+(.+)$/i);
+      if (m) { const v = valoreNome(m[1]); if (v) comune = v; }
+      m = r.match(/\bVia[.:\s-]*(.*)$/i);
+      if (m) {
+        let v = m[1].trim();
+        if (!/VIA|VIALE|CORSO|PIAZZA|P\.ZZA|STRADA|VICOLO|LARGO/i.test(v)) {
+          v = '';
+          for (let j = i + 1; j <= Math.min(i + 6, righe.length - 1); j++) {
+            if (/VIA|VIALE|CORSO|PIAZZA|P\.ZZA|STRADA|VICOLO|LARGO/i.test(righe[j]) && /\d/.test(righe[j])) { v = righe[j]; break; }
+          }
+        }
+        if (v) { via = titolo(v); break; }
+      }
+    }
+    if (!comune) {
+      for (let i = 0; i < righe.length; i++) {
+        if (!/\bResidenza[.:\s-]*(?:\bVia[.:\s-]*)?$/i.test(righe[i])) continue;
+        for (let j = Math.max(0, i - 3); j <= Math.min(i + 8, righe.length - 1); j++) {
+          const rr = righe[j];
+          if (j === i) continue;
+          if (/VIA|VIALE|CORSO|PIAZZA|P\.ZZA|STRADA|VICOLO|LARGO/i.test(rr) && /\d/.test(rr)) {
+            if (!via) via = titolo(rr.replace(/^Via[.:\s-]*/i, ''));
+            continue;
+          }
+          if (/^[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'’ .\-]{2,28}$/.test(rr) && !STOP.test(rr)
+              && !/^(?:Via|Viale|Corso|Piazza|Strada|Vicolo|Largo|Residenza|Stato|Professione|Cittadinanza|Firma|Impronta|Diritti|COMUNE|IL|CARTA|REPUBBLICA|REPVBBLICA)\b/i.test(rr)
+              && !/\b(?:ITALIANA|ITALIANO)\b/.test(rr) && rr.trim().split(/\s+/).length <= 3) {
+            if (!comune) comune = titolo(rr);
+          }
+        }
+        break;
+      }
+    }
+    if (via) return (via + (comune ? ', ' + comune : '')).trim();
+    return comune;
+  }
+  function parsePatente(testo){
+    const r = {};
+    let m = testo.match(/(?:^|\n)\s*1\.?\s*([A-ZÀ-ÖØ-Þ' .-]{2,40})\s*(?:\n|$)/i);
+    if (m) r.cognome = m[1].trim().toUpperCase();
+    m = testo.match(/(?:^|\n)\s*2\.?\s*([A-ZÀ-ÖØ-Þ' .-]{2,40})\s*(?:\n|$)/i);
+    if (m) r.nome = m[1].trim().toUpperCase();
+    m = testo.match(/(?:^|\n)\s*3\.?\s*(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4})\s+([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ' .\-]{2,35}?)(?:\s+\(([A-Z]{2})\))?\s*(?:\n|$)/i);
+    if (m) { r.data_nascita = dataIt(m[1]); r.luogo_nascita = titolo(m[2] + (m[3] ? ' (' + m[3] + ')' : '')); }
+    m = testo.match(/\b4a\.?\s*(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4})/i);
+    if (m) r.data_emissione = dataIt(m[1]);
+    m = testo.match(/\b4b\.?\s*(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4})/i);
+    if (m) r.scadenza = dataIt(m[1]);
+    m = testo.match(/\b4c\.?\s*([A-Z0-9\- ]{2,30})/i);
+    if (m) r.luogo_emissione = m[1].trim().toUpperCase();
+    r.numero = cercaNumero(testo, 'patente');
+    r.codice_fiscale = estraiCf(testo);
+    r.indirizzo = '';
+    r.tipo = 'Patente';
+    return r;
+  }
+  const tf = String(fronte || ''), tr = String(retro || '');
+  const tutto = tf + '\n' + tr;
+  const righe = righeDi(tutto);
+  if (/PATENTE\s+DI\s+GUIDA/i.test(tutto)) return parsePatente(tutto);
+  const elettronica = /CARTA\s+DI\s+IDENTIT|IDENTITY\s+CARD|MINISTERO\s+DELL.?INTERNO/i.test(tutto);
+  const tipo = elettronica && !/\bnato\s+il\b/i.test(tutto) ? 'CIE elettronica' : 'CIE cartacea';
+  const nc = cercaNome(righe, tipo === 'CIE elettronica' ? 'cie' : 'cartacea');
+  const nas = cercaNascita(righe);
+  const es = cercaEmissioneEScadenza(righe, nas.data_nascita);
+  const luogoEm = cercaComuneEmissione(righe);
+  const numero = cercaNumero(tutto, '');
+  const cf = estraiCf(tutto);
+  const indirizzo = cercaIndirizzo(righe, tipo);
+  const out = {
+    tipo,
+    numero,
+    nome: nc.nome,
+    cognome: nc.cognome,
+    data_nascita: nas.data_nascita,
+    luogo_nascita: nas.luogo_nascita,
+    data_emissione: es.data_emissione,
+    luogo_emissione: luogoEm,
+    scadenza: es.scadenza,
+    indirizzo,
+    codice_fiscale: cf
+  };
+  if (out.codice_fiscale && cfPlausibile(out.codice_fiscale)) {
+    if (!out.data_nascita) {
+      const g0 = parseInt(out.codice_fiscale.slice(9, 11), 10);
+      const g = g0 > 40 ? g0 - 40 : g0;
+      const mi = MESI_CF.indexOf(out.codice_fiscale[8]) + 1;
+      const yy = parseInt(out.codice_fiscale.slice(6, 8), 10);
+      const anno = yy > 30 ? 1900 + yy : 2000 + yy;
+      out.data_nascita = String(g).padStart(2, '0') + '/' + String(mi).padStart(2, '0') + '/' + anno;
+    }
+  }
+  return out;
+}
+
+/* -------- OCR documento d'identita' + riquadro dati letti + precompilazione -------- */
+window.__DOC_TESTO = window.__DOC_TESTO || {};
+function docBaseChi(chi){ return /Retro$/.test(String(chi || '')) ? String(chi).slice(0, -5) : String(chi || ''); }
+function docTestoOk(chi){
+  const x = (window.__DOC_TESTO || {})[chi];
+  return x && x.stato === 'ok' ? String(x.testo || '') : '';
+}
+function docEnteDa(d){
+  if(!d || !d.luogo_emissione) return '';
+  const v = String(d.luogo_emissione).trim();
+  if(/^Patente/i.test(d.tipo || '')) return v;
+  if(/^COMUNE\s+DI\b/i.test(v)) return v.toUpperCase();
+  return ('COMUNE DI ' + v).toUpperCase();
+}
+async function ocrDocTestoServer(file, onProg){
+  try{
+    let blob = file, nome = file.name || 'documento.pdf', mime = file.type || '';
+    if(!mime) mime = /\.pdf$/i.test(nome) ? 'application/pdf' : (/\.png$/i.test(nome) ? 'image/png' : 'image/jpeg');
+    const isImg = /^image\//i.test(mime) || /\.(jpe?g|png|webp)$/i.test(nome);
+    if(isImg){
+      if(!/^image\/(jpeg|png)$/i.test(mime) || file.size > 4.5 * 1024 * 1024){
+        if(typeof comprimiFotoOcr !== 'function') return { ok:false, errore:'compressione non disponibile' };
+        const c = await comprimiFotoOcr(file);
+        if(!c) return { ok:false, errore:'foto non preparabile' };
+        blob = c.blob; nome = c.nome; mime = 'image/jpeg';
+      } else {
+        mime = /png/i.test(mime) || /\.png$/i.test(nome) ? 'image/png' : 'image/jpeg';
+      }
+    } else if(/pdf/i.test(mime) || /\.pdf$/i.test(nome)) {
+      mime = 'application/pdf';
+      if(file.size > 5 * 1024 * 1024) return { ok:false, errore:'PDF troppo grande' };
+    } else {
+      return { ok:false, errore:'formato non supportato' };
+    }
+    if(blob.size > 5 * 1024 * 1024) return { ok:false, errore:'file troppo grande' };
+    if(typeof onProg === 'function') onProg('Sto leggendo il documento con OCR…');
+    const raw = await leggiBlobBase64(blob);
+    const b64 = String(raw || '').replace(/^data:[^,]*,/, '');
+    if(!b64) return { ok:false, errore:'file vuoto' };
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => { try{ ctrl.abort(); }catch(e){} }, 90000) : null;
+    const res = await fetch(GOOGLE_SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ mode: 'ocr_testo', nome, mime, b64, fp: fpBrowser() }),
+      signal: ctrl ? ctrl.signal : undefined
+    });
+    if(timer) clearTimeout(timer);
+    if(!res || !res.ok) return { ok:false, errore:'errore rete' };
+    const j = await res.json();
+    if(j && j.ok && j.testo) return { ok:true, testo: String(j.testo) };
+    return { ok:false, errore: (j && j.errore) || 'OCR non riuscito' };
+  }catch(e){
+    return { ok:false, errore:String((e && e.message) || e) };
+  }
+}
+function docLettoHtml(chi){
+  const base = docBaseChi(chi);
+  const d = state && state.ordine && state.ordine.docLetti && state.ordine.docLetti[base];
+  if(!d) return '';
+  const esc = typeof ordEsc === 'function' ? ordEsc : (x => String(x == null ? '' : x));
+  const row = (l, v) => v ? '<div style="display:flex;gap:8px;flex-wrap:wrap"><span style="min-width:148px;color:var(--muted)">' + l + '</span><b>' + esc(v) + '</b></div>' : '';
+  const nomeCog = [d.nome, d.cognome].filter(Boolean).join(' ');
+  const nasc = [d.luogo_nascita, d.data_nascita].filter(Boolean).join(' · ');
+  let h = '<div style="margin-top:10px;padding:10px 12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;font-size:.88rem;line-height:1.45">';
+  h += '<div style="font-weight:800;margin-bottom:4px">📄 Dati letti dal documento' + (d.tipo ? ' (' + esc(d.tipo) + ')' : '') + ' <span style="font-weight:400;color:var(--muted)">— controlla che siano giusti</span></div>';
+  h += row('Nome e cognome', nomeCog);
+  h += row('Nato/a', nasc);
+  h += row('Documento n.', d.numero);
+  h += row('Rilasciato da', docEnteDa(d));
+  h += row('Data rilascio', d.data_emissione);
+  h += row('Scadenza', d.scadenza);
+  h += row('Residenza', d.indirizzo);
+  h += row('Codice fiscale', d.codice_fiscale);
+  if(!nomeCog && !d.numero && !d.codice_fiscale && !d.indirizzo){
+    h += '<div style="color:var(--muted)">Non sono riuscito a leggere i dati: controlla le foto o compila i campi a mano.</div>';
+  }
+  h += '</div>';
+  return h;
+}
+function docPrefill(base, d){
+  if(!d) return;
+  const dest = base === 'doc2' ? 'intestatario2' : 'intestatario';
+  if(!state.ordine[dest]) state.ordine[dest] = {};
+  const p = state.ordine[dest];
+  const setIf = (k, v, up) => {
+    if(!v && v !== 0) return;
+    let val = String(v).trim();
+    if(!val) return;
+    if(up) val = val.toUpperCase();
+    if(!p[k]) p[k] = val;
+  };
+  setIf('nome', d.nome);
+  setIf('cognome', d.cognome);
+  setIf('natoA', d.luogo_nascita ? String(d.luogo_nascita).replace(/\s*\([A-Z]{2}\)\s*$/, '').trim() : '', true);
+  setIf('natoIl', d.data_nascita);
+  if(d.codice_fiscale && typeof cfValido === 'function' && cfValido(d.codice_fiscale)) setIf('cf', d.codice_fiscale, true);
+  setIf('docTipo', /^Patente/i.test(d.tipo || '') ? 'PATENTE' : (/^CIE/i.test(d.tipo || '') ? 'CI' : ''));
+  setIf('docNumero', d.numero, true);
+  setIf('docEnte', docEnteDa(d), true);
+  setIf('docData', d.data_emissione);
+  if(d.indirizzo && !p.residenza) p.residenza = String(d.indirizzo).toUpperCase();
+  const ids = base === 'doc2'
+    ? { nome:'o2N', cognome:'o2C', cf:'o2CF', natoA:'o2NatoA', natoIl:'o2NatoIl', docTipo:'o2DocTipo', docNumero:'o2DocNum', docEnte:'o2DocEnte', docData:'o2DocData' }
+    : { nome:'oN', cognome:'oC', cf:'oCF', natoA:'oNatoA', natoIl:'oNatoIl', docTipo:'oDocTipo', docNumero:'oDocNum', docEnte:'oDocEnte', docData:'oDocData' };
+  const wids = base === 'doc2'
+    ? { docTipo:'w2DocTipo', docNumero:'w2DocNum', docEnte:'w2DocEnte', docData:'w2DocData' }
+    : { docTipo:'wDocTipo', docNumero:'wDocNum', docEnte:'wDocEnte', docData:'wDocData' };
+  for(const map of [ids, wids]){
+    for(const k in map){
+      if(p[k] === undefined) continue;
+      const el = document.getElementById(map[k]);
+      if(el && (!el.value || el.value === '') && (k !== 'docTipo' || el.tagName === 'SELECT')) el.value = p[k];
+    }
+  }
+}
+function docRicalcola(base){
+  const tf = docTestoOk(base), tr = docTestoOk(base + 'Retro');
+  if(!tf && !tr) return;
+  let d = null;
+  try{ d = parseDocumentoIdentita(tf, tr); }catch(e){ d = null; }
+  if(!d) return;
+  state.ordine.docLetti = state.ordine.docLetti || {};
+  state.ordine.docLetti[base] = d;
+  docPrefill(base, d);
+  const el = document.getElementById('docLetto-' + base);
+  if(el) el.innerHTML = docLettoHtml(base);
+}
+async function docAvviaLettura(chi, file){
+  const base = docBaseChi(chi);
+  window.__DOC_TESTO = window.__DOC_TESTO || {};
+  window.__DOC_TESTO[chi] = { stato: 'loading' };
+  const el = document.getElementById('docLetto-' + base);
+  if(el) el.innerHTML = '<div style="margin-top:10px;padding:8px 12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;font-size:.86rem;color:var(--muted)">⏳ Sto leggendo il documento con OCR…</div>';
+  if(state.ordine.docLetti) delete state.ordine.docLetti[base];
+  const r = await ocrDocTestoServer(file);
+  if(window.__DOC_FILES[chi] !== file) return;
+  if(!r.ok || !r.testo){
+    window.__DOC_TESTO[chi] = { stato: 'errore', errore: r.errore || 'OCR non riuscito' };
+    const tf = docTestoOk(base), tr = docTestoOk(base + 'Retro');
+    if(tf || tr){ docRicalcola(base); return; }
+    const el2 = document.getElementById('docLetto-' + base);
+    if(el2) el2.innerHTML = '<div style="margin-top:10px;padding:8px 12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;font-size:.86rem;color:var(--muted)">⚠️ OCR documento non riuscito (' + (typeof ordEsc === 'function' ? ordEsc(r.errore || '') : '') + '): compila i dati a mano o riprova con una foto più nitida.</div>';
+    return;
+  }
+  window.__DOC_TESTO[chi] = { stato: 'ok', testo: r.testo };
+  docRicalcola(base);
+  const el2 = document.getElementById('docLetto-' + base);
+  if(el2) el2.innerHTML = docLettoHtml(base);
+}
+function docPulisciLetto(chi){
+  const base = docBaseChi(chi);
+  if(window.__DOC_TESTO) delete window.__DOC_TESTO[chi];
+  const restano = docTestoOk(base) || docTestoOk(base + 'Retro');
+  if(!restano){
+    if(state.ordine && state.ordine.docLetti) delete state.ordine.docLetti[base];
+    const el = document.getElementById('docLetto-' + base);
+    if(el) el.innerHTML = '';
+  } else {
+    if(state.ordine && state.ordine.docLetti) delete state.ordine.docLetti[base];
+    docRicalcola(base);
+  }
+}
+
 window.__DOC_FILES = window.__DOC_FILES || {};
 function docIdentitaMeta(chi){
   state.ordine.docIdentita = state.ordine.docIdentita || {};
@@ -8407,6 +9039,7 @@ function onDocFile(input, chi){
   const h = document.getElementById('docHint-' + chi);
   if(h) h.innerHTML = docHint(chi);
   docAggiorna(chi);
+  docAvviaLettura(chi, f);
   toast('Documento d\'identità allegato alla pratica: parte all\'ufficio con la richiesta');
 }
 function rimuoviDoc(chi){
@@ -8417,6 +9050,7 @@ function rimuoviDoc(chi){
   const h = document.getElementById('docHint-' + chi);
   if(h) h.innerHTML = docHint(chi);
   docAggiorna(chi);
+  docPulisciLetto(chi);
   const inp = document.getElementById('f-' + chi) || document.getElementById(chi === 'doc2' ? 'oDocFile2' : 'oDocFile');
   if(inp) inp.value = '';
 }
@@ -8441,7 +9075,8 @@ function docBoxFronteRetro(chi, opts){
   return '<div style="margin-top:12px;font-size:.84rem;font-weight:700;color:var(--ink,#102a62)">Documento <b>fronte e retro</b>'
     + '<span style="font-weight:600;color:var(--muted)"> — foto o PDF</span>' + sc + '</div>'
     + '<div class="doc-fr">' + docSlot(chi, 'Fronte') + docSlot(chi + 'Retro', 'Retro') + '</div>'
-    + '<div class="hint" style="margin-top:5px;font-size:.72rem;line-height:1.3">Serve la pagina con la <b>foto</b> e quella con i <b>dati</b>. Vanno bene anche due foto fatte col telefono: tocca il riquadro e scegli «Fotocamera».</div>';
+    + '<div class="hint" style="margin-top:5px;font-size:.72rem;line-height:1.3">Serve la pagina con la <b>foto</b> e quella con i <b>dati</b>. Vanno bene anche due foto fatte col telefono: tocca il riquadro e scegli «Fotocamera».</div>'
+    + '<div id="docLetto-' + chi + '">' + docLettoHtml(chi) + '</div>';
 }
 /* nota 78: bollette caricate nel wizard (se il cliente non le ha caricate prima):
    stesso meccanismo del documento, partono come allegato all'email ufficio */
@@ -8701,7 +9336,7 @@ function guidaSteps(){
   st.push({ id:'documento', titolo:'Il tuo documento d\'identità',
     domanda:'Tipo, numero, ente e data di rilascio: servono al fornitore per intestare il contratto (modulo PDA).',
     hint:'Puoi allegare il documento qui o mandarlo dopo per email.',
-    html: () => '<div class="doc-grid"><div><label class="fl">Tipo</label><select onchange="state.ordine.intestatario.docTipo=this.value"><option value="">Tipo...</option><option value="CI" ' + (i.docTipo==='CI'?'selected':'') + '>Carta d\'identità</option><option value="PATENTE" ' + (i.docTipo==='PATENTE'?'selected':'') + '>Patente</option></select></div><div><label class="fl">N.° documento</label><input value="' + ordEsc(i.docNumero) + '" oninput="state.ordine.intestatario.docNumero=this.value.toUpperCase()"></div><div><label class="fl">Rilasciato da</label><input value="' + ordEsc(i.docEnte) + '" placeholder="Es. COMUNE DI MILANO" oninput="state.ordine.intestatario.docEnte=this.value.toUpperCase()"></div><div><label class="fl">Data di rilascio</label><input value="' + ordEsc(i.docData) + '" placeholder="GG/MM/AAAA" oninput="state.ordine.intestatario.docData=this.value"></div></div>'
+    html: () => '<div class="doc-grid"><div><label class="fl">Tipo</label><select id="wDocTipo" onchange="state.ordine.intestatario.docTipo=this.value"><option value="">Tipo...</option><option value="CI" ' + (i.docTipo==='CI'?'selected':'') + '>Carta d\'identità</option><option value="PATENTE" ' + (i.docTipo==='PATENTE'?'selected':'') + '>Patente</option></select></div><div><label class="fl">N.° documento</label><input id="wDocNum" value="' + ordEsc(i.docNumero) + '" oninput="state.ordine.intestatario.docNumero=this.value.toUpperCase()"></div><div><label class="fl">Rilasciato da</label><input id="wDocEnte" value="' + ordEsc(i.docEnte) + '" placeholder="Es. COMUNE DI MILANO" oninput="state.ordine.intestatario.docEnte=this.value.toUpperCase()"></div><div><label class="fl">Data di rilascio</label><input id="wDocData" value="' + ordEsc(i.docData) + '" placeholder="GG/MM/AAAA" oninput="state.ordine.intestatario.docData=this.value"></div></div>'
       + docBoxFronteRetro('doc')
       + (docIdentitaMeta('doc') ? '' : '<div class="alert info" style="margin-top:8px;text-align:center">📋 <b>Fai 2 foto col tuo cellulare</b> oppure allega il PDF: servono per il fornitore.</div>'),
     valida: () => {
@@ -8743,7 +9378,7 @@ function guidaSteps(){
       st.push({ id:'i2doc', titolo:'Documento d\'identità della 2ª persona',
         domanda:'Tipo, numero, ente e data di rilascio del suo documento.',
         hint:'',
-        html: () => '<div class="doc-grid"><div><label class="fl">Tipo</label><select onchange="state.ordine.intestatario2.docTipo=this.value"><option value="">Tipo...</option><option value="CI" ' + (i2.docTipo==='CI'?'selected':'') + '>Carta d\'identità</option><option value="PATENTE" ' + (i2.docTipo==='PATENTE'?'selected':'') + '>Patente</option></select></div><div><label class="fl">N.° documento</label><input value="' + ordEsc(i2.docNumero) + '" oninput="state.ordine.intestatario2.docNumero=this.value.toUpperCase()"></div><div><label class="fl">Rilasciato da</label><input value="' + ordEsc(i2.docEnte) + '" oninput="state.ordine.intestatario2.docEnte=this.value.toUpperCase()"></div><div><label class="fl">Data di rilascio</label><input value="' + ordEsc(i2.docData) + '" placeholder="GG/MM/AAAA" oninput="state.ordine.intestatario2.docData=this.value"></div></div>'
+        html: () => '<div class="doc-grid"><div><label class="fl">Tipo</label><select id="w2DocTipo" onchange="state.ordine.intestatario2.docTipo=this.value"><option value="">Tipo...</option><option value="CI" ' + (i2.docTipo==='CI'?'selected':'') + '>Carta d\'identità</option><option value="PATENTE" ' + (i2.docTipo==='PATENTE'?'selected':'') + '>Patente</option></select></div><div><label class="fl">N.° documento</label><input id="w2DocNum" value="' + ordEsc(i2.docNumero) + '" oninput="state.ordine.intestatario2.docNumero=this.value.toUpperCase()"></div><div><label class="fl">Rilasciato da</label><input id="w2DocEnte" value="' + ordEsc(i2.docEnte) + '" oninput="state.ordine.intestatario2.docEnte=this.value.toUpperCase()"></div><div><label class="fl">Data di rilascio</label><input id="w2DocData" value="' + ordEsc(i2.docData) + '" placeholder="GG/MM/AAAA" oninput="state.ordine.intestatario2.docData=this.value"></div></div>'
       + docBoxFronteRetro('doc2')
       + (docIdentitaMeta('doc2') ? '' : '<div class="alert info" style="margin-top:8px;text-align:center">📋 <b>Fai 2 foto col tuo cellulare</b> oppure allega il PDF: serve anche il documento della seconda persona.</div>'),
         valida: () => {
@@ -10111,6 +10746,96 @@ function suiteScaricaPda(ix){
   setTimeout(() => URL.revokeObjectURL(a.href), 8000);
 }
 
+
+/* =============================================================
+   TEST MANUALE DOCUMENTO (suite): OCR + riconoscimento + simulazione contratto
+   ============================================================= */
+function docSimulaContratto(base, d){
+  const destKey = base === 'doc2' ? 'intestatario2' : 'intestatario';
+  const vecchioDest = state.ordine[destKey];
+  state.ordine[destKey] = {};
+  try{
+    docPrefill(base, d);
+    const c = state.ordine[destKey] || {};
+    return {
+      campi: c,
+      contratto: {
+        nome: c.nome || '',
+        cognome: c.cognome || '',
+        codice_fiscale: c.cf || '',
+        data_nascita: c.natoIl || '',
+        luogo_nascita: c.natoA || '',
+        tipo_documento: c.docTipo || '',
+        numero_documento: c.docNumero || '',
+        ente_rilascio: c.docEnte || '',
+        data_rilascio: c.docData || '',
+        residenza: c.residenza || ''
+      }
+    };
+  } finally {
+    state.ordine[destKey] = vecchioDest;
+  }
+}
+function docTestOutHtml(d, sim, testoFronte, testoRetro){
+  const c = (sim && sim.contratto) || {};
+  const riga = (l, v) => '<tr><td style="padding:4px 8px;color:var(--muted);white-space:nowrap;vertical-align:top">' + l + '</td><td style="padding:4px 8px;font-weight:600">' + (v ? escapeHtml(v) : '<span style="color:var(--muted)">—</span>') + '</td></tr>';
+  const tab = righe => '<table style="width:100%;border-collapse:collapse;font-size:.88rem">' + righe + '</table>';
+  const dati = riga('Tipo documento', d.tipo) + riga('Numero documento', d.numero) + riga('Cognome', d.cognome) + riga('Nome', d.nome) +
+    riga('Data di nascita', d.data_nascita) + riga('Luogo di nascita', d.luogo_nascita) + riga('Data emissione', d.data_emissione) +
+    riga('Ente / comune emissione', docEnteDa(d)) + riga('Scadenza', d.scadenza) + riga('Residenza', d.indirizzo) + riga('Codice fiscale', d.codice_fiscale);
+  const contratto = riga('Nome', c.nome) + riga('Cognome', c.cognome) + riga('Codice fiscale', c.codice_fiscale) +
+    riga('Nato a', c.luogo_nascita) + riga('Nato il', c.data_nascita) + riga('Documento', [c.tipo_documento, c.numero_documento].filter(Boolean).join(' · ')) +
+    riga('Rilasciato da', c.ente_rilascio) + riga('Data rilascio', c.data_rilascio) + riga('Residenza', c.residenza);
+  const vuoto = !d.nome && !d.cognome && !d.numero && !d.codice_fiscale;
+  let out = '';
+  if(vuoto) out += '<div class="alert error">⚠️ OCR eseguito ma nessun campo del documento è stato riconosciuto: prova con una foto più nitida (fronte e retro).</div>';
+  out += '<div style="font-weight:700;margin:6px 0 4px">📄 Dati letti dal documento</div>' + tab(dati);
+  out += '<div style="font-weight:700;margin:14px 0 4px">📝 Contratto compilato (simulazione — nessun invio, ordine reale invariato)</div>' + tab(contratto);
+  out += '<div class="hint" style="margin-top:6px">I campi qui sopra sono quelli che verrebbero precompilati nell\'intestatario della pratica (solo se vuoti). Nessuna email viene inviata e la richiesta in corso non viene modificata.</div>';
+  const taglio = (t) => String(t || '').slice(0, 5000);
+  if(testoFronte || testoRetro){
+    out += '<details style="margin-top:10px"><summary style="cursor:pointer;font-size:.82rem;color:var(--muted)">Testo OCR (solo diagnostica, resta nel browser)</summary>'
+      + '<pre style="white-space:pre-wrap;font-size:.72rem;max-height:240px;overflow:auto;background:var(--bg);padding:8px;border-radius:8px">'
+      + escapeHtml((testoFronte ? 'FRONTE:\n' + taglio(testoFronte) : '') + (testoRetro ? '\n\nRETRO:\n' + taglio(testoRetro) : '')) + '</pre></details>';
+  }
+  return out;
+}
+async function docTestEsegui(){
+  const out = document.getElementById('docTestOut');
+  if(!out) return;
+  const inpF = document.getElementById('docTestFronte'), inpR = document.getElementById('docTestRetro');
+  const ff = (inpF && inpF.files && inpF.files[0]) || null;
+  const fr = (inpR && inpR.files && inpR.files[0]) || null;
+  if(!ff && !fr){ out.innerHTML = '<div class="alert error">Scegli almeno un file (fronte o retro).</div>'; return; }
+  out.innerHTML = '<div class="alert info">⏳ Sto leggendo il documento con Google OCR... può richiedere qualche decina di secondi.</div>';
+  let tf = { ok: true, testo: '' }, tr = { ok: true, testo: '' };
+  try{
+    if(ff) tf = await ocrDocTestoServer(ff);
+    if(fr) tr = await ocrDocTestoServer(fr);
+  }catch(e){
+    out.innerHTML = '<div class="alert error">⚠️ OCR documento non riuscito: ' + escapeHtml(String(e && e.message || e).slice(0, 200)) + '</div>';
+    return;
+  }
+  if((ff && !tf.ok) || (fr && !tr.ok)){
+    const errs = [];
+    if(ff && !tf.ok) errs.push('Fronte: ' + String(tf.errore || 'OCR non riuscito'));
+    if(fr && !tr.ok) errs.push('Retro: ' + String(tr.errore || 'OCR non riuscito'));
+    out.innerHTML = '<div class="alert error">⚠️ OCR documento non riuscito: ' + escapeHtml(errs.join(' · ').slice(0, 300)) + '</div>';
+    return;
+  }
+  const d = parseDocumentoIdentita(tf.testo || '', tr.testo || '');
+  let sim = null;
+  try{ sim = docSimulaContratto('doc', d); }catch(e){}
+  window.__DOC_TEST_ULTIMO = { d, sim };
+  out.innerHTML = docTestOutHtml(d, sim, tf.testo || '', tr.testo || '');
+}
+function docTestReset(){
+  const f = document.getElementById('docTestFronte'), r = document.getElementById('docTestRetro'), o = document.getElementById('docTestOut');
+  if(f) f.value = ''; if(r) r.value = '';
+  if(o) o.innerHTML = '';
+  window.__DOC_TEST_ULTIMO = null;
+}
+
 function vSuite(){
   return `<div class="anim">
     <div class="card">
@@ -10132,7 +10857,20 @@ function vSuite(){
         <button class="btn btn-primary" onclick="suiteEsegui()" ${SUITE_RUN ? 'disabled' : ''}>▶ ${SUITE_RUN ? 'Suite in corso…' : 'Esegui la suite'}</button>
         <button class="btn btn-ghost" onclick="resetWizard()">Torna alla Home</button>
       </div>
-      <div id="suiteOut">${suiteHtml()}</div>
+      <div class="card" style="margin-top:14px;border:1px solid var(--border);border-radius:12px;padding:14px">
+      <div style="font-weight:800;font-size:1.05rem">🔍 Test riconoscimento documento (solo OCR + simulazione contratto)</div>
+      <p class="sub" style="margin:6px 0 10px">Carica fronte e retro (foto o PDF): leggo il documento con Google OCR, mostro i dati riconosciuti e simulo la compilazione del contratto. <b>Non invio nulla</b> e non modifico la richiesta reale.</p>
+      <div class="field-row">
+        <div class="field"><label class="fl" for="docTestFronte">Fronte (foto o PDF)</label><input id="docTestFronte" type="file" accept="image/*,application/pdf"></div>
+        <div class="field"><label class="fl" for="docTestRetro">Retro (foto o PDF, facoltativo)</label><input id="docTestRetro" type="file" accept="image/*,application/pdf"></div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+        <button class="btn btn-primary" onclick="docTestEsegui()">Leggi documento e simula contratto</button>
+        <button class="btn btn-ghost" onclick="docTestReset()">Pulisci test</button>
+      </div>
+      <div id="docTestOut" style="margin-top:12px"></div>
+    </div>
+    <div id="suiteOut">${suiteHtml()}</div>
     </div>
   </div>`;
 }
@@ -10804,6 +11542,43 @@ async function suiteCorpo(reale){
     suiteItem(g15, 'Ogni offerta ha la CTE nel frigo (gestore + materia, provenienza UtilityBox)', orfane15.length === 0, orfane15.length ? ('⚠ ' + orfane15.length + ' orfane: ' + orfane15.slice(0,3).map(nome15).join(' · ')) : 'tutte censite');
   }catch(e){ suiteItem(g15, 'Errore: ' + String(e && e.message || e).slice(0, 140), false); }
   suiteFine(g15);
+  /* ---------- 16 · Documento identità (OCR + compilazione simulata) ---------- */
+  const g16 = suiteGruppo('16 · Documento identità (OCR + compilazione simulata)');
+  try{
+    const cf1 = suiteCf('RSSMRA80A01H501');
+    const cf2 = suiteCf('BNCLCU75H45L219');
+    const docElett = 'REPUBBLICA ITALIANA\nMINISTERO DELL\'INTERNO\nCARTA DI IDENTITA / IDENTITY CARD\nCOMUNE DI MILANO\nCOGNOME / SURNAME ROSSI\nNOME / NAME\nMARIO\nLUOGO E DATA DI NASCITA\nPLACE AND DATE OF BIRTH\nROMA (RM) 01.01.1980\nSESSO M\nSTATURA 175\nEMISSIONE / ISSUING 15.03.2021\nCA12345AB\nSCADENZA / EXPIRY 01.01.2031';
+    const retroElett = 'CODICE FISCALE / FISCAL CODE\n' + cf1 + '\nINDIRIZZO DI RESIDENZA / RESIDENCE\nVIA PROVA, N. 10 MILANO (MI)';
+    const d1 = parseDocumentoIdentita(docElett, retroElett);
+    const ok1 = d1.tipo === 'CIE elettronica' && d1.cognome === 'ROSSI' && d1.nome === 'MARIO' && d1.data_nascita === '01/01/1980' && d1.luogo_nascita === 'ROMA (RM)' && d1.numero === 'CA12345AB' && d1.data_emissione === '15/03/2021' && d1.luogo_emissione === 'MILANO' && d1.scadenza === '01/01/2031' && d1.indirizzo === 'VIA PROVA, N. 10 MILANO (MI)' && d1.codice_fiscale === cf1;
+    suiteItem(g16, 'CIE elettronica (sintetica): nome, cognome, nascita, numero, emissione, residenza e CF', ok1, JSON.stringify({ cognome: d1.cognome, nome: d1.nome, numero: d1.numero, cf: d1.codice_fiscale }));
+
+    const primaOrd = JSON.stringify(state.ordine.intestatario || {});
+    const sim1 = docSimulaContratto('doc', d1);
+    const dopoOrd = JSON.stringify(state.ordine.intestatario || {});
+    const c1 = sim1.contratto || {};
+    const okSim = c1.nome === 'MARIO' && c1.cognome === 'ROSSI' && c1.codice_fiscale === cf1 && c1.data_nascita === '01/01/1980' && c1.luogo_nascita === 'ROMA' && c1.tipo_documento === 'CI' && c1.numero_documento === 'CA12345AB' && c1.ente_rilascio === 'COMUNE DI MILANO' && c1.data_rilascio === '15/03/2021' && c1.residenza === 'VIA PROVA, N. 10 MILANO (MI)';
+    suiteItem(g16, 'Simulazione contratto: campi precompilati senza toccare la richiesta reale', okSim && primaOrd === dopoOrd, JSON.stringify({ nome: c1.nome, cognome: c1.cognome, doc: c1.numero_documento, ente: c1.ente_rilascio }));
+
+    const backupI = state.ordine.intestatario;
+    state.ordine.intestatario = { nome: 'MARIO' };
+    docPrefill('doc', d1);
+    const nonSovr = state.ordine.intestatario.nome === 'MARIO' && state.ordine.intestatario.cognome === 'ROSSI';
+    state.ordine.intestatario = backupI;
+    suiteItem(g16, 'Prefill: non sovrascrive i campi già compilati', nonSovr);
+
+    const docCart = 'REPUBBLICA ITALIANA\nCOMUNE DI TORINO\nCARTA D\'IDENTITA\nNo AX 7654321\nCognome BIANCHI\nNome LUCIA\nnato il 05/06/1975\na TORINO\nCittadinanza ITALIANA\nResidenza. TORINO\nVia. CORSO FRANCIA 12\nTorino, 20/07/2018\nCOMVNE DI TORINO\nscade il 05/06/2028';
+    const d2 = parseDocumentoIdentita(docCart, 'CODICE FISCALE\n' + cf2);
+    const ok2 = d2.tipo === 'CIE cartacea' && d2.cognome === 'BIANCHI' && d2.nome === 'LUCIA' && d2.data_nascita === '05/06/1975' && d2.luogo_nascita === 'TORINO' && d2.numero === 'AX7654321' && d2.data_emissione === '20/07/2018' && d2.luogo_emissione === 'TORINO' && d2.scadenza === '05/06/2028' && d2.indirizzo === 'CORSO FRANCIA 12, TORINO' && d2.codice_fiscale === cf2;
+    suiteItem(g16, 'CIE cartacea (sintetica): campi fronte/retro e CF', ok2, JSON.stringify({ nome: d2.nome, cognome: d2.cognome, numero: d2.numero, indirizzo: d2.indirizzo, cf: d2.codice_fiscale }));
+
+    const d3 = parseDocumentoIdentita('PATENTE DI GUIDA\n1. VERDI\n2. LUCA\n3. 12/03/1985 PADOVA (PD)\n4a. 10/04/2020\n4b. 12/03/2030\n5. U99A12345X\n4c. MIT-UCO', '');
+    const ok3 = d3.tipo === 'Patente' && d3.cognome === 'VERDI' && d3.nome === 'LUCA' && d3.data_nascita === '12/03/1985' && d3.luogo_nascita === 'PADOVA (PD)' && d3.data_emissione === '10/04/2020' && d3.scadenza === '12/03/2030' && d3.numero === 'U99A12345X';
+    suiteItem(g16, 'Patente (sintetica): numero, nome, nascita, emissione e scadenza', ok3, JSON.stringify({ nome: d3.nome, cognome: d3.cognome, numero: d3.numero }));
+
+    suiteItem(g16, 'OCR documenti e test manuale disponibili nella suite', typeof ocrDocTestoServer === 'function' && typeof docTestEsegui === 'function' && typeof docSimulaContratto === 'function' && typeof docTestReset === 'function');
+  }catch(e){ suiteItem(g16, 'Errore: ' + String(e && e.message || e).slice(0, 140), false); }
+  suiteFine(g16);
 }
 
 /* ================= CHECK LIST .xlsx per i gestori SENZA modulo cartaceo =================
