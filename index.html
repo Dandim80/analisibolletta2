@@ -1489,6 +1489,14 @@ function findPeriodo(t){
       if(gg >= 14 && gg <= 100 && (!best || b > best.al)) best = { dal: a, al: b };
     }
   };
+  /* range esplicito etichettato 'Periodo dd/mm/yyyy - dd/mm/yyyy' (Wind Tre, bollette
+     sintetiche): la riga con 'Valori applicati nel periodo ...' del box formula non e' il periodo fatturato */
+  for(const riga of String(t).split(/\r?\n/)){
+    if(/valori\s+applicati\s+nel\s+periodo/i.test(riga)) continue;
+    const m = riga.match(/period[oa]?\s*(?:di\s+fatturazione\s*)?:?\s*(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4})\s*(?:-|\u2013|\u2014|al|a|to)\s*(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4})/i);
+    if(m) push(dIso(m[1]), dIso(m[2]));
+  }
+  if(best) return best;
   for(const m of t.matchAll(/dal?\s+(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4})\s+(?:al|a|to|-|\u2013|\u2014)\s+(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4})/gi)) push(dIso(m[1]), dIso(m[2]));
   if(best) return best;
   for(const m of t.matchAll(/(\d{2}[\/.\-]\d{2}[\/.\-]\d{2,4})\s+(\d{2}[\/.\-]\d{2}[\/.\-]\d{2,4})/g)) push(dIso(m[1]), dIso(m[2]));
@@ -1497,9 +1505,10 @@ function findPeriodo(t){
 }
 function findTipoPrezzo(t){
   const f = t.replace(/\s+/g, ' ');
-  if(/\bP\.?\s?F\.?\s?I\.?\b/.test(f) || /prezzo\s+fisso|fisso\s+indicizzato|tipologia\s+di\s+(?:offerta|prezzo)\s*:?\s*prezzo\s+fisso/i.test(f)) return 'fisso';
+  if(/\bP\.?\s?F\.?\s?I\.?\b/.test(f) || /prezzo\s+fisso(?!\s*(?:o|e|,|\/)\s+variabile)|fisso\s+indicizzato|tipologia\s+di\s+(?:offerta|prezzo)\s*:?\s*prezzo\s+fisso/i.test(f)) return 'fisso';
   if(/\bfisso\s*\(/.test(f)) return 'fisso';
   if(/\bP\.?\s?V\.?\s?I\.?\b/.test(f) || /prezzo\s+variabile|variabile\s+indicizzato|tipologia\s+di\s+(?:offerta|prezzo)\s*:?\s*(?:a\s+)?prezzo\s+variabile/i.test(f)) return 'variabile';
+  if(/servizio\s+a\s+tutele\s+graduali|tutele?\s+gradual/i.test(f)) return 'variabile';
   /* nota 126: Enel "Borsa Più" non scrive "prezzo variabile" da nessuna parte: il
      prezzo è PUN Index GME + Fee + Perdite → è un indicizzato (serve per aggiornare
      il prezzo all'ultimo PUN e per dirlo in card) */
@@ -1753,7 +1762,12 @@ function parseBollettaText(t){
   /* numeri con unità: scarta i token SIMILI-DATA ('31.10.25' → numIt=311025!) —
      sui grafici Est/Hera le date delle tacche giacciono accanto alle etichette
      F1 (kWh) e vincerebbero come 'consumo annuo' */
-  const numeriCon = (s, unita) => [...String(s).matchAll(new RegExp('([\\d.,]{1,10})\\s*(?:\\|\\s*)*' + unita, 'gi'))].map(m => { const t2 = m[1]; return /^\d{1,2}\.\d{1,2}\.\d{2,4}$/.test(t2) ? 0 : numIt(t2); }).filter(x => x > 0);
+  const numeriCon = (s, unita) => [...String(s).matchAll(new RegExp('([\\d.,]{1,10})\\s*(?:\\|\\s*)*' + unita, 'gi'))].map(m => {
+    const t2 = m[1], str2 = String(s), prima2 = str2.charAt(m.index - 1), dopo2 = str2.charAt(m.index + t2.length);
+    if(/^\d{1,2}\.\d{1,2}\.\d{2,4}$/.test(t2)) return 0;
+    if(/[\/\-]/.test(prima2) || /[\/\-]/.test(dopo2)) return 0;   // pezzo di data (es. "01/10/2026-23/10/2026 Smc")
+    return numIt(t2);
+  }).filter(x => x > 0);
   const prezzoUnit = s => { const m = String(s).match(/([\d]{1,3}(?:\.\d{3})*\,\d{1,10})\s*(?:\|\s*)*(?:\u20ac\s*)?(?:\|\s*)*\/\s*(kwh|smc)/i); return m ? { p: numIt(m[1]), unita: m[2].toLowerCase() } : null; };
   const prezzoDa = s => { const m = String(s).match(/\u20ac\s*\/\s*(kwh|smc)\s*(?:\|\s*)*([\d]{1,2}\.?\d{0,2}\s*,\s*\d{1,10})/i); return m ? { p: numIt(m[2].replace(/\s/g, '')), unita: m[1].toLowerCase() } : null; };
   const euro = s => { const ms = [...String(s).matchAll(/([\d.,]{3,12})\s*(?:\|\s*)*\u20ac(?!\s*\/)/g)]; if(!ms.length) return 0; return numIt(ms[ms.length - 1][1]); };
@@ -1799,19 +1813,22 @@ function parseBollettaText(t){
       /* valor annuo separate (EstEnergy/«Letture e consumi» con la riga annua sopra l'etichetta):
          finestra LARGA (40 righe prima, 8 dopo) e veto del valore MASSIMO per materia —
          i valori dei periodi/fasce (F1, letture parziali) sono sempre più bassi dell'annuale */
-      const b = righe.slice(Math.max(0, i - 40), Math.min(righe.length, i + 12)).join(' ');
+      const b = righe.slice(Math.max(0, i - 40), Math.min(righe.length, i + 22)).join(' ');
       const mv = b.match(/kwh\)\s*:?\s*([\d.,]{1,10})/i);
       const isData = t2 => /^\d{1,2}\.\d{1,2}\.\d{2,4}$/.test(t2);   // '31.10.25' è una data, non un numero
       const ks = numeriCon(b, 'kwh');
       const ss = numeriCon(b, 'smc');
-      /* fattura DUAL: non svuotare un valore già preso; si riempie solo la materia mancante */
-      /* max tra il vicino 'kWh) N' e tutta la finestra: l'annuale batte fasce e letture parziali */
-      if(!kwh_anno){
+      /* fattura DUAL: non svuotare un valore già preso; si riempie solo la materia mancante.
+         Il secondo blocco "Consumo annuo" (F1/F2/F3 + Tot. consumo) può arrivare
+         qualche riga sotto: +22 righe coprono il totale (es. 3.077 kWh). */
+      const domesticoAnn = /tipologia\s+(?:cliente|d'uso|utenza)\s*:?\s*domestic/i.test(flat);
+      const capK = domesticoAnn ? 20000 : 5000000, capS = domesticoAnn ? 4000 : 1000000;
+      if(kwh_anno < capK){
         const km = Math.max.apply(null, [mv && !isData(mv[1]) ? numIt(mv[1]) : 0, ...ks.filter(v => (v * 10000) % 1 === 0)]);
-        if(km > 0 && km < 5000000) kwh_anno = Math.round(km);
+        if(km > kwh_anno && km < capK) kwh_anno = Math.round(km);
       }
       const sOK = ss.filter(v => (v * 10000) % 1 === 0);   // prezzi €/Smc con 4+ decimali (es. 0,285409) non sono consumi annui
-      if(sOK.length && !smc_anno) smc_anno = Math.round(Math.max.apply(null, sOK));
+      if(sOK.length){ const sm = Math.round(Math.max.apply(null, sOK)); if(sm > smc_anno && sm < capS) smc_anno = sm; }
       if(kwh_anno > 5000000) kwh_anno = 0;
       if(smc_anno > 1000000) smc_anno = 0;
       /* tetto di sanità sui DOMESTICI (tipologia dichiarata in bolletta): i valori
@@ -2113,6 +2130,27 @@ function parseBollettaText(t){
     }
   }
 
+  /* scontrino con PREZZO MEDIO = vendita + rete/oneri su 3 prezzi stessa unità:
+     i tre valori sono [medio, vendita materia, rete+oneri] e il medio ≈ somma degli altri */
+  for (let hi = 0; hi < righe.length; hi++) {
+    if (!/prezzo\s+medio|quota\s+(?:per\s+)?consumi/i.test(righe[hi])) continue;
+    const win = righe.slice(hi, Math.min(hi + 28, righe.length)).join('\n');
+    const prez = [...win.matchAll(/([\d]{1,3}(?:\.\d{3})*\,\d{3,10})\s*(?:\u20ac\s*)?\/\s*(kwh|smc)\b(?!\s*\/\s*mese)/gi)]
+      .map(m => ({ p: numIt(m[1]), u: m[2].toLowerCase() }));
+    for (const u of ['kwh', 'smc']) {
+      const vs = prez.filter(x => x.u === u).map(x => x.p)
+        .filter(v => u === 'kwh' ? (v >= 0.004 && v <= 0.6) : (v >= 0.02 && v <= 2.5));
+      for (let j = 0; j + 2 < vs.length; j++) {
+        const a = vs[j], b = vs[j + 1], c = vs[j + 2];
+        const bMin = u === 'kwh' ? 0.08 : 0.25;
+        if (b > c && b >= bMin && c > 0 && Math.abs(a - (b + c)) <= Math.max(0.00002, a * 0.0005)) {
+          if (u === 'kwh') vendK = b; else vendS = b;
+          break;
+        }
+      }
+    }
+  }
+
   let totPrezzoK = 0, totPrezzoS = 0;
   if(vendK) totPrezzoK = vendK;
   if(vendS) totPrezzoS = vendS;
@@ -2137,6 +2175,7 @@ function parseBollettaText(t){
   }
   let totale = 0;
   const totTries = [
+    /^\s*(?:importo\s+)?totale\s+(?:generale\s+)?da\s+pagare\b|^\s*importo\s+(?:totale\s+)?da\s+pagare\b/i,
     /totale\s+(?:generale\s+)?da\s+pagare|importo\s+totale\s+da\s+pagare|^totale\s+fattura|\btotale\s+fattura\b|\btotale\s+bolletta\b|totale\s+da\s+pagare/i,
     /totale\s+(?:consumo\s+fatturato\s+)?(?:periodo?|generale)\s*:|totale\s+documento/i,
     /\btotale\b\s*:?\s*(?:\u20ac\s*)?[\d.,]+/i
@@ -2148,7 +2187,12 @@ function parseBollettaText(t){
       if(!totRe.test(r)) continue;
       const eDopo = (r.match(/\u20ac\s*([\d.,]{3,12})/) || [])[1];
       const ultimoNum = [...r.matchAll(/([\d.,]{3,12})/g)].map(m => m[1]).filter(n => !(/^\d{4}$/.test(n) && +n >= 2000 && +n <= 2099)).pop();
-      const e = Math.abs(euro(r) || (eDopo ? numIt(eDopo) : 0) || numeriCon(bloc(i, 2), '€').find(x => x > 0) || (ultimoNum ? numIt(ultimoNum) : 0) || 0);
+      const bloccoT = righe.slice(i, Math.min(i + 6, righe.length)).join(' ');
+      const importiT = [
+        ...[...bloccoT.matchAll(/([\d.,]{3,12})\s*\u20ac(?!\s*\/)/g)].map(m => numIt(m[1])),
+        ...[...bloccoT.matchAll(/\u20ac\s*([\d.,]{3,12})(?!\s*(?:kwh|smc|kw\b))/gi)].map(m => numIt(m[1]))
+      ].filter(x => x > 0 && x < 999999);
+      const e = importiT.length ? Math.max.apply(null, importiT) : Math.abs(euro(r) || (eDopo ? numIt(eDopo) : 0) || numeriCon(bloc(i, 2), '€').find(x => x > 0) || (ultimoNum ? numIt(ultimoNum) : 0) || 0);
       if(e > 0 && e < 999999){ totale = e; break; }
     }
   }
@@ -2173,14 +2217,11 @@ function parseBollettaText(t){
     }
   }
   if(!mesi){
-    const md = flat.match(/(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4})\s*(?:al|a|-|\u2013|\u2014|to)\s*(\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4})/i);
-    if(md){
-      const pa = md[1].split(/[\.\-\u2013\/]/), pb = md[2].split(/[\.\-\u2013\/]/);
-      const y1 = pa[2].length === 2 ? 2000 + +pa[2] : +pa[2];
-      const y2 = pb[2].length === 2 ? 2000 + +pb[2] : +pb[2];
-      const d1 = new Date(y1, +pa[1] - 1, +pa[0]), d2 = new Date(y2, +pb[1] - 1, +pb[0]);
+    const ppm = findPeriodo(flat);
+    if(ppm && ppm.dal && ppm.al){
+      const d1 = new Date(ppm.dal), d2 = new Date(ppm.al);
       const mm = Math.round((d2 - d1) / 86400000 / 30);
-      if(mm >= 1 && mm <= 12){ mesi = mm; }
+      if(mm >= 1 && mm <= 12) mesi = mm;
     }
   }
   if(!mesi && kwh_anno && kwh) mesi = Math.max(1, Math.min(12, Math.round(12 * kwh / kwh_anno)));
@@ -2236,7 +2277,7 @@ function parseBollettaText(t){
      sbagliato, es. 1 €/Smc), usa la riga "di cui spesa per la vendita gas" che è
      il prezzo unitario vero: vendS è già normalizzato (€/Smc) dal parser. */
   const vendGas = (vendS >= 0.25 && vendS < 2.5) ? vendS : 0;
-  let attuale_smc = (matGsmc >= 0.05 && matGsmc < 3) ? matGsmc : (vendGas || ((totPrezzoS >= 0.05 && totPrezzoS < 3) ? totPrezzoS : 0));
+  let attuale_smc = (vendGas >= 0.05 && vendGas < 3) ? vendGas : ((matGsmc >= 0.05 && matGsmc < 3) ? matGsmc : ((totPrezzoS >= 0.05 && totPrezzoS < 3) ? totPrezzoS : 0));
   /* nota 122: se il prezzo letto è il solo indice PSV/PUN (o manca) e la bolletta
      dichiara fee e oneri, il prezzo di vendita è la somma della formula. Non tocca
      le bollette in cui il prezzo vero è già stato letto (es. materia/consumi). */
@@ -4302,7 +4343,6 @@ function renderFiles(tipo){
         ? `<img src="${URL.createObjectURL(f)}" alt="">`
         : `<div style="width:42px;height:42px;border-radius:8px;background:var(--primary-100);display:flex;align-items:center;justify-content:center;color:var(--primary);font-weight:800;font-size:.7rem">PDF</div>`}
       <div class="meta"><div class="name">${escapeHtml(f.name)}</div><div class="size">${(f.size/1024).toFixed(0)} KB</div></div>
-      <span class="pg-badge">Pagina ${i+1}</span>
       <button class="rm" title="Rimuovi" onclick="rimuoviFile('${tipo}',${i})">✕</button>
     </div>`).join('');
 }
@@ -4319,26 +4359,25 @@ function renderFilesBolletta(){
         ? `<img src="${URL.createObjectURL(f)}" alt="">`
         : `<div style="width:42px;height:42px;border-radius:8px;background:var(--primary-100);display:flex;align-items:center;justify-content:center;color:var(--primary);font-weight:800;font-size:.7rem">PDF</div>`}
       <div class="meta"><div class="name">${escapeHtml(f.name)}</div><div class="size">${(f.size/1024).toFixed(0)} KB</div></div>
-      <span class="pg-badge">${s.ic} ${s.titolo.replace('La tua bolletta ','').replace('Bolletta ','')}</span>
       <button class="rm" title="Rimuovi" onclick="rimuoviFile('${s.tipo}',${i})">✕</button>
     </div>`;
-  let h = '', caricate = [];
+  let chipsHtml = '';
+  const sezioniCaricate = [];
   for(const s of sezioni){
     const lista = state.files[s.tipo] || [];
     if(!lista.length) continue;
-    caricate.push(s.titolo.replace('La tua bolletta ','').replace('Bolletta ',''));
-    h += '<div style="font-weight:700;margin:12px 0 6px">' + s.ic + ' ' + s.titolo + ' — caricata ✅</div>';
-    h += lista.map((f,i) => chip(s, f, i)).join('');
+    sezioniCaricate.push(s);
+    chipsHtml += lista.map((f,i) => chip(s, f, i)).join('');
   }
-  const manca = sezioni.filter(s => !(state.files[s.tipo] || []).length);
-  if(caricate.length){
-    if(manca.length){
-      const nomi = manca.map(m => m.titolo.replace('La tua bolletta ','Bolletta ')).join(' e ');
-      const fatte = caricate.map(c => 'Bolletta ' + c).join(' e ');
-      h += '<div class="alert info" style="margin-top:10px">✅ ' + fatte + (caricate.length > 1 ? ' caricate' : ' caricata') + '. Ora tocca a <b>' + nomi + '</b>: tocca di nuovo «Tocca per caricare» qui sopra.</div>';
+  const totFile = sezioniCaricate.reduce((n, s) => n + (state.files[s.tipo] || []).length, 0);
+  let h = '';
+  if(totFile){
+    h += '<div style="font-weight:700;margin:12px 0 6px">📄 ' + (totFile === 1 ? 'Prima bolletta caricata ✅' : totFile + ' bollette caricate ✅') + '</div>';
+    h += chipsHtml;
+    if(totFile === 1){
+      h += '<div class="alert info" style="margin-top:10px">✅ Prima bolletta caricata. Ora carica, se vuoi, anche un\'altra bolletta: tocca di nuovo «Tocca per caricare» qui sopra.</div>';
     } else {
-      const fatte = caricate.map(c => 'Bolletta ' + c).join(' e ');
-      h += '<div class="alert info" style="margin-top:10px">✅ Perfetto: ' + fatte.toLowerCase().replace('bolletta luce e bolletta gas', 'bollette luce e gas') + ' caricate. Puoi inviare e continuare.</div>';
+      h += '<div class="alert info" style="margin-top:10px">✅ ' + totFile + ' bollette caricate. Puoi inviare e continuare.</div>';
     }
   }
   uni.innerHTML = h;
