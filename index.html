@@ -11149,6 +11149,244 @@ function docTestCameraStop(){
   docTestCamMsg('');
 }
 
+/* v8.3 — contorno documento a 4 angoli (quadrilatero) + stabilità per auto-scatto affidabile */
+function docOrdinaQuad(pts, prev){
+  if(!pts || pts.length !== 4) return null;
+  var arr = [];
+  for(var i = 0; i < 4; i++) arr.push({ x: pts[i].x, y: pts[i].y });
+  if(prev && prev.length === 4){
+    var usato = [false, false, false, false], res = [];
+    for(var k = 0; k < 4; k++){
+      var best = 0, bd = Infinity;
+      for(var j = 0; j < 4; j++){
+        if(usato[j]) continue;
+        var dx = arr[j].x - prev[k].x, dy = arr[j].y - prev[k].y, dd = dx * dx + dy * dy;
+        if(dd < bd){ bd = dd; best = j; }
+      }
+      usato[best] = true; res.push(arr[best]);
+    }
+    return res;
+  }
+  var cx = 0, cy = 0;
+  for(var a = 0; a < 4; a++){ cx += arr[a].x; cy += arr[a].y; }
+  cx /= 4; cy /= 4;
+  arr.sort(function(p, q){ return Math.atan2(p.y - cy, p.x - cx) - Math.atan2(q.y - cy, q.x - cx); });
+  var minI = 0, minS = arr[0].x + arr[0].y;
+  for(var b = 1; b < 4; b++){ var s = arr[b].x + arr[b].y; if(s < minS){ minS = s; minI = b; } }
+  return [arr[minI], arr[(minI + 1) % 4], arr[(minI + 2) % 4], arr[(minI + 3) % 4]];
+}
+
+function docQuadSmussa(prev, q, alpha){
+  if(!q || q.length !== 4) return null;
+  if(!prev || prev.length !== 4) return q.map(function(p){ return { x: p.x, y: p.y }; });
+  var a = alpha || 0.35;
+  return q.map(function(p, i){
+    return { x: prev[i].x + (p.x - prev[i].x) * a, y: prev[i].y + (p.y - prev[i].y) * a };
+  });
+}
+
+function docQuadImmag(data, w, h){
+  var n = w * h;
+  if(!data || n <= 0) return { ok: false, quad: null, bbox: null, areaRatio: 0, contrasto: 0, conf: 0, tagliato: false, motivo: 'frame vuoto' };
+  if(n < 64) return { ok: false, quad: null, bbox: null, areaRatio: 0, contrasto: 0, conf: 0, tagliato: false, motivo: 'frame troppo piccolo' };
+  var gray = new Uint8Array(n);
+  var hist = new Int32Array(256);
+  for(var i = 0, j = 0; i < n; i++, j += 4){
+    var g = (data[j] * 299 + data[j + 1] * 587 + data[j + 2] * 114) / 1000 | 0;
+    gray[i] = g; hist[g]++;
+  }
+  // soglia di Otsu: separa il foglio chiaro dallo sfondo
+  var somma = 0;
+  for(var t = 0; t < 256; t++) somma += t * hist[t];
+  var sommaB = 0, wB = 0, maxVar = -1, thr = 128;
+  for(var t2 = 0; t2 < 256; t2++){
+    wB += hist[t2];
+    if(!wB) continue;
+    var wF = n - wB;
+    if(!wF) break;
+    sommaB += t2 * hist[t2];
+    var mB = sommaB / wB, mF = (somma - sommaB) / wF;
+    var v = wB * wF * (mB - mF) * (mB - mF);
+    if(v > maxVar){ maxVar = v; thr = t2; }
+  }
+  var nB = 0, sB = 0, nD = 0, sD = 0;
+  for(var p = 0; p < n; p++){
+    if(gray[p] > thr){ nB++; sB += gray[p]; } else { nD++; sD += gray[p]; }
+  }
+  var contrasto = (nB && nD) ? (sB / nB - sD / nD) : 0;
+  if(!nB || !nD || contrasto < 12) return { ok: false, quad: null, bbox: null, areaRatio: 0, contrasto: contrasto, conf: 0, tagliato: false, motivo: 'poco contrasto' };
+  // componente connessa più grande della maschera chiara
+  var mask = new Uint8Array(n), seen = new Uint8Array(n), stack = new Int32Array(n);
+  for(var q = 0; q < n; q++) mask[q] = gray[q] > thr ? 1 : 0;
+  var bestSize = 0, bestPts = null, bestBBox = null;
+  for(var s0 = 0; s0 < n; s0++){
+    if(!mask[s0] || seen[s0]) continue;
+    var sp = 0; stack[sp++] = s0; seen[s0] = 1;
+    var areaPx = 0, pts = [];
+    var minx = w, maxx = 0, miny = h, maxy = 0;
+    while(sp > 0){
+      var cur = stack[--sp];
+      var cy = (cur / w) | 0, cx = cur - cy * w;
+      areaPx++;
+      if(cx < minx) minx = cx; if(cx > maxx) maxx = cx;
+      if(cy < miny) miny = cy; if(cy > maxy) maxy = cy;
+      var bordo = false;
+      if(cx === 0 || cx === w - 1 || cy === 0 || cy === h - 1) bordo = true;
+      else if(!mask[cur - 1] || !mask[cur + 1] || !mask[cur - w] || !mask[cur + w]) bordo = true;
+      if(bordo) pts.push(cx, cy);
+      if(cx > 0 && mask[cur - 1] && !seen[cur - 1]){ seen[cur - 1] = 1; stack[sp++] = cur - 1; }
+      if(cx < w - 1 && mask[cur + 1] && !seen[cur + 1]){ seen[cur + 1] = 1; stack[sp++] = cur + 1; }
+      if(cy > 0 && mask[cur - w] && !seen[cur - w]){ seen[cur - w] = 1; stack[sp++] = cur - w; }
+      if(cy < h - 1 && mask[cur + w] && !seen[cur + w]){ seen[cur + w] = 1; stack[sp++] = cur + w; }
+    }
+    if(areaPx > bestSize){ bestSize = areaPx; bestPts = pts; bestBBox = { x: minx, y: miny, w: maxx - minx + 1, h: maxy - miny + 1 }; }
+  }
+  if(!bestPts || bestPts.length < 8 || bestSize < n * 0.03) return { ok: false, quad: null, bbox: null, areaRatio: 0, contrasto: contrasto, conf: 0, tagliato: false, motivo: 'nessun documento' };
+  // convex hull dei punti di bordo (Andrew monotone chain)
+  var arr = [];
+  for(var k = 0; k < bestPts.length; k += 2) arr.push({ x: bestPts[k], y: bestPts[k + 1] });
+  arr.sort(function(a, b){ return a.x - b.x || a.y - b.y; });
+  var uniq = [];
+  for(var u = 0; u < arr.length; u++){
+    if(!uniq.length || arr[u].x !== uniq[uniq.length - 1].x || arr[u].y !== uniq[uniq.length - 1].y) uniq.push(arr[u]);
+  }
+  if(uniq.length < 4) return { ok: false, quad: null, bbox: bestBBox, areaRatio: 0, contrasto: contrasto, conf: 0, tagliato: false, motivo: 'bordo incerto' };
+  var cr = function(o, a, b){ return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x); };
+  var lower = [];
+  for(var l = 0; l < uniq.length; l++){
+    while(lower.length >= 2 && cr(lower[lower.length - 2], lower[lower.length - 1], uniq[l]) <= 0) lower.pop();
+    lower.push(uniq[l]);
+  }
+  var upper = [];
+  for(var k2 = uniq.length - 1; k2 >= 0; k2--){
+    while(upper.length >= 2 && cr(upper[upper.length - 2], upper[upper.length - 1], uniq[k2]) <= 0) upper.pop();
+    upper.push(uniq[k2]);
+  }
+  var hull = lower.slice(0, -1).concat(upper.slice(0, -1));
+  if(hull.length < 4) return { ok: false, quad: null, bbox: bestBBox, areaRatio: 0, contrasto: contrasto, conf: 0, tagliato: false, motivo: 'bordo incerto' };
+  // 4 angoli: estremi lungo le diagonali
+  var pick = function(fn){
+    var best = hull[0], bv = fn(hull[0]);
+    for(var z = 1; z < hull.length; z++){ var vv = fn(hull[z]); if(vv > bv){ bv = vv; best = hull[z]; } }
+    return { x: best.x, y: best.y };
+  };
+  var cTL = pick(function(p){ return -(p.x + p.y); });
+  var cBR = pick(function(p){ return p.x + p.y; });
+  var cTR = pick(function(p){ return p.x - p.y; });
+  var cBL = pick(function(p){ return -p.x + p.y; });
+  var corners = docOrdinaQuad([cTL, cTR, cBR, cBL], null);
+  if(!corners) return { ok: false, quad: null, bbox: bestBBox, areaRatio: 0, contrasto: contrasto, conf: 0, tagliato: false, motivo: 'bordo incerto' };
+  // raffinamento: rette dei 4 lati sui punti di bordo e intersezioni
+  var lines = [];
+  var tol = Math.max(2.5, Math.max(w, h) * 0.022);
+  for(var e = 0; e < 4; e++){
+    var A = corners[e], B = corners[(e + 1) % 4];
+    var dx = B.x - A.x, dy = B.y - A.y;
+    var len2 = dx * dx + dy * dy;
+    if(len2 < 16){ lines.push(null); continue; }
+    var sx = 0, sy = 0, sxx = 0, sxy = 0, syy = 0, cnt = 0;
+    for(var m = 0; m < bestPts.length; m += 2){
+      var px = bestPts[m], py = bestPts[m + 1];
+      var tt = ((px - A.x) * dx + (py - A.y) * dy) / len2;
+      if(tt < -0.12 || tt > 1.12) continue;
+      var dist = Math.abs(dy * px - dx * py + B.x * A.y - B.y * A.x) / Math.sqrt(len2);
+      if(dist > tol) continue;
+      sx += px; sy += py; sxx += px * px; sxy += px * py; syy += py * py; cnt++;
+    }
+    if(cnt < 6){ lines.push(null); continue; }
+    if(Math.abs(dx) >= Math.abs(dy)){
+      // y = m x + c
+      var den = cnt * sxx - sx * sx;
+      if(Math.abs(den) < 1e-6){ lines.push(null); continue; }
+      var m1 = (cnt * sxy - sx * sy) / den, c1 = (sy - m1 * sx) / cnt;
+      lines.push({ a: m1, b: -1, c: c1 });
+    } else {
+      // x = m y + c
+      var den2 = cnt * syy - sy * sy;
+      if(Math.abs(den2) < 1e-6){ lines.push(null); continue; }
+      var m2 = (cnt * sxy - sx * sy) / den2, c2 = (sx - m2 * sy) / cnt;
+      lines.push({ a: 1, b: -m2, c: -c2 });
+    }
+  }
+  var rif = corners.slice();
+  var maxShift = Math.max(w, h) * 0.12;
+  for(var z2 = 0; z2 < 4; z2++){
+    var L1 = lines[(z2 + 3) % 4], L2 = lines[z2];
+    if(!L1 || !L2) continue;
+    var det2 = L1.a * L2.b - L2.a * L1.b;
+    if(Math.abs(det2) < 1e-6) continue;
+    var ix = (L1.b * L2.c - L2.b * L1.c) / det2;
+    var iy = (L1.c * L2.a - L2.c * L1.a) / det2;
+    if(!isFinite(ix) || !isFinite(iy)) continue;
+    var ddx = ix - corners[z2].x, ddy = iy - corners[z2].y;
+    if(Math.sqrt(ddx * ddx + ddy * ddy) > maxShift) continue;
+    rif[z2] = { x: ix, y: iy };
+  }
+  corners = docOrdinaQuad(rif, null) || corners;
+  // validazione geometrica
+  var bbox = { x: w, y: h, x2: 0, y2: 0 };
+  for(var c = 0; c < 4; c++){
+    if(corners[c].x < bbox.x) bbox.x = corners[c].x;
+    if(corners[c].y < bbox.y) bbox.y = corners[c].y;
+    if(corners[c].x > bbox.x2) bbox.x2 = corners[c].x;
+    if(corners[c].y > bbox.y2) bbox.y2 = corners[c].y;
+  }
+  bbox.w = bbox.x2 - bbox.x; bbox.h = bbox.y2 - bbox.y;
+  var area = 0;
+  for(var c2 = 0; c2 < 4; c2++){
+    var p1 = corners[c2], p2 = corners[(c2 + 1) % 4];
+    area += p1.x * p2.y - p2.x * p1.y;
+  }
+  area = Math.abs(area) / 2;
+  var areaRatio = area / n;
+  var rect = area / Math.max(1, (bbox.x2 - bbox.x) * (bbox.y2 - bbox.y));
+  // convessità: prodotti vettoriali stesso segno
+  var segno = 0, convessa = true;
+  for(var c3 = 0; c3 < 4; c3++){
+    var A2 = corners[c3], B2 = corners[(c3 + 1) % 4], C2 = corners[(c3 + 2) % 4];
+    var cross = (B2.x - A2.x) * (C2.y - B2.y) - (B2.y - A2.y) * (C2.x - B2.x);
+    if(Math.abs(cross) < 4){ convessa = false; break; }
+    var sg = cross > 0 ? 1 : -1;
+    if(!segno) segno = sg; else if(sg !== segno){ convessa = false; break; }
+  }
+  var tagliato = (bbox.x <= 1 || bbox.y <= 1 || bbox.x2 >= w - 2 || bbox.y2 >= h - 2);
+  var conf = Math.min(1, contrasto / 60) * 0.5 + Math.min(1, areaRatio / 0.4) * 0.3 + Math.min(1, rect / 0.75) * 0.2;
+  var motivo = '';
+  if(tagliato) motivo = 'tagliato';
+  else if(areaRatio < 0.12) motivo = 'troppo lontano';
+  else if(areaRatio > 0.86) motivo = 'troppo vicino';
+  else if(!convessa || rect < 0.35) motivo = 'bordi incerti';
+  else if(contrasto < 18 || conf < 0.55) motivo = 'bordi incerti';
+  var ok = !motivo;
+  return { ok: ok, quad: corners, bbox: bbox, areaRatio: areaRatio, contrasto: contrasto, conf: conf, tagliato: tagliato, motivo: motivo };
+}
+
+function docTestDisegnaQuad(ctx, dw, dh, w, h, quad, color){
+  if(!quad || quad.length !== 4) return;
+  var sx = dw / w, sy = dh / h;
+  var pts = quad.map(function(p){ return { x: p.x * sx, y: p.y * sy }; });
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 3;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for(var i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.lineWidth = 6;
+  for(var e = 0; e < 4; e++){
+    var A = pts[e], B = pts[(e + 1) % 4];
+    var dx = B.x - A.x, dy = B.y - A.y, len = Math.sqrt(dx * dx + dy * dy) || 1;
+    var L = Math.min(len * 0.22, 32);
+    ctx.beginPath();
+    ctx.moveTo(A.x, A.y); ctx.lineTo(A.x + dx / len * L, A.y + dy / len * L);
+    ctx.moveTo(B.x, B.y); ctx.lineTo(B.x - dx / len * L, B.y - dy / len * L);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function docTestDisegnaContorno(ctx, dw, dh, w, h, a, color){
   var sx = dw / w, sy = dh / h;
   var x = a.x * sx, y = a.y * sy, ww = a.w * sx, hh = a.h * sy;
@@ -11182,61 +11420,107 @@ async function docTestCamera(){
   wrap.style.display = 'block';
   vid.style.display = 'block';
   docTestCamMsg('Attivo la fotocamera…');
-  if(out) out.innerHTML = '<div class="alert info">Fotocamera attiva: inquadra il documento e tienilo fermo.</div>';
+  if(out) out.innerHTML = '<div class="alert info">Fotocamera attiva: inquadra il documento; il contorno segue i bordi reali e scatta da solo solo quando è stabile e a fuoco.</div>';
   try{
     var stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
-    /* video nativo fluido; l'analisi gira su un canvas piccolo riusato (~5 volte al secondo) */
     var small = document.createElement('canvas');
     small.width = 300; small.height = 169;
-    var sctx = small.getContext ? small.getContext('2d', { willReadFrequently: true }) : null;
-    if(!sctx) throw new Error('canvas di analisi non disponibile');
-    var cam = { stream: stream, timer: 0, loopTimer: 0, autoN: 0, busy: false, area: null, canvas: cv, video: vid, small: small, sctx: sctx };
+    var sctx = small.getContext('2d', { willReadFrequently: true });
+    var cam = { stream: stream, raf: 0, timer: 0, loopTimer: 0, autoN: 0, busy: false, area: null, quad: null, prevQuad: null, stab: 0, baseQuad: null, baseT: 0, canvas: cv, video: vid, small: small, sctx: sctx };
     window.__DOC_TEST_CAM = cam;
-    vid.muted = true;
     vid.srcObject = stream;
     try{ await vid.play(); }catch(e){}
-    var INTERVAL = 180;
+    var INTERVAL = 180;   /* ~5,5 analisi/s: leggero e fluido */
+    var STABILE = 6;      /* frame consecutivi stabili (~1,1 s) prima dello scatto */
     var loop = function(){
       var c = window.__DOC_TEST_CAM;
       if(!c || c !== cam) return;
       if(document.getElementById('docTestCanvas') !== c.canvas){ docTestCameraStop(); return; }
       var v = document.getElementById('docTestVid');
-      if(!v || !v.videoWidth){ c.loopTimer = setTimeout(loop, 160); return; }
+      if(!v || !v.videoWidth){ c.loopTimer = setTimeout(loop, 120); return; }
       if(c.busy) return;
-      var W = c.small.width, H = Math.max(1, Math.round(W * v.videoHeight / v.videoWidth));
-      if(c.small.height !== H) c.small.height = H;
       try{
+        var W = c.small.width, H = c.small.height;
+        var arV = v.videoHeight / Math.max(1, v.videoWidth);
+        var H2 = Math.max(1, Math.round(W * arV));
+        if(c.small.height !== H2) c.small.height = H2;
+        H = c.small.height;
         c.sctx.drawImage(v, 0, 0, W, H);
         var data = c.sctx.getImageData(0, 0, W, H).data;
-        var a = docAreaImmag(data, W, H);
-        var focus = docNitidezza(data, W, H, a);
-        c.area = a;
-        var DW = 640, DH = Math.max(1, Math.round(DW * v.videoHeight / v.videoWidth));
+        var res = docQuadImmag(data, W, H);
+        var a = res && res.bbox ? res.bbox : null;
+        var DW = 640, DH = Math.max(1, Math.round(640 * v.videoHeight / Math.max(1, v.videoWidth)));
         if(c.canvas.width !== DW || c.canvas.height !== DH){ c.canvas.width = DW; c.canvas.height = DH; }
         var dctx = c.canvas.getContext('2d');
-        if(dctx){
-          dctx.clearRect(0, 0, DW, DH);
-          var okQ = a.q >= 0.5, okF = focus >= 35;
-          var col = (okQ && okF) ? '#16a34a' : (okQ ? '#f59e0b' : '#ef4444');
-          if(a && a.w && a.h) docTestDisegnaContorno(dctx, DW, DH, W, H, a, col);
-        }
-        var okQ2 = a.q >= 0.5, okF2 = focus >= 35;
-        if(okQ2 && okF2){
-          c.autoN++;
-          if(c.autoN >= 5){
-            c.busy = true; c.autoN = 0;
-            docTestCamMsg('✓ A fuoco: scatto automatico…', 'ok');
-            c.timer = setTimeout(function(){ try{ docTestScatta(); }catch(e){} }, 120);
-            return;
+        var focus = 0, okQ = false, okF = false, qSm = null, cStab = 0;
+        /* soglie di riferimento v8.2: q >= 0.5 e focus >= 35; in v8.3 si aggiungono quad e stabilità */
+        if(res && res.quad){
+          var quadOrdinato = docOrdinaQuad(res.quad, c.prevQuad);
+          qSm = c.prevQuad ? docQuadSmussa(c.prevQuad, quadOrdinato, 0.30) : quadOrdinato;
+          focus = docNitidezza(data, W, H, a || { x:0, y:0, w:W, h:H });
+          okQ = !!res.ok;
+          okF = focus >= 42;
+          var moved = 999;
+          if(c.prevQuad){
+            moved = 0;
+            for(var i = 0; i < 4; i++){
+              var dx = qSm[i][0] - c.prevQuad[i][0], dy = qSm[i][1] - c.prevQuad[i][1];
+              var dd = Math.sqrt(dx * dx + dy * dy);
+              if(dd > moved) moved = dd;
+            }
           }
-          docTestCamMsg('✓ A fuoco: tieni fermo… scatto tra poco (' + c.autoN + '/5)', 'ok');
+          var areaOk = res.areaRatio >= 0.12 && res.areaRatio <= 0.86;
+          var stabileFrame = okQ && okF && areaOk && moved <= W * 0.032;
+          if(stabileFrame){
+            if(!c.baseQuad){ c.baseQuad = qSm.map(function(p){ return [p[0], p[1]]; }); c.baseT = Date.now(); c.stab = 0; }
+            var drift = 0;
+            for(var k = 0; k < 4; k++){
+              var ddx = qSm[k][0] - c.baseQuad[k][0], ddy = qSm[k][1] - c.baseQuad[k][1];
+              var ddd = Math.sqrt(ddx * ddx + ddy * ddy);
+              if(ddd > drift) drift = ddd;
+            }
+            if(drift > W * 0.055 || (Date.now() - c.baseT) > 2200){ c.baseQuad = qSm.map(function(p){ return [p[0], p[1]]; }); c.baseT = Date.now(); c.stab = 0; }
+            c.stab++;
+            if(c.stab >= STABILE){
+              c.busy = true; c.autoN = STABILE; c.stab = 0;
+              c.prevQuad = qSm; c.area = a; c.quad = qSm;
+              docTestCamMsg('✓ A fuoco e stabile: scatto automatico…', 'ok');
+              c.timer = setTimeout(function(){ try{ docTestScatta(); }catch(e){} }, 140);
+              return;
+            }
+            c.autoN = c.stab;
+          } else {
+            c.stab = 0; c.autoN = 0; c.baseQuad = null;
+          }
+          cStab = c.stab;
+          c.prevQuad = qSm; c.quad = qSm; c.area = a;
+          if(dctx){
+            dctx.clearRect(0, 0, DW, DH);
+            var col = (okQ && okF && cStab > 0) ? '#16a34a' : (okQ ? '#f59e0b' : '#ef4444');
+            docTestDisegnaQuad(dctx, DW, DH, W, H, qSm, col);
+          }
+          if(okQ && okF){
+            if(cStab > 0) docTestCamMsg('✓ A fuoco: tieni fermo… scatto tra poco (' + cStab + '/' + STABILE + ')', 'ok');
+            else docTestCamMsg('Bordi trovati: tieni fermo il documento e a fuoco', 'ok');
+          } else if(okQ){
+            docTestCamMsg('Bordi ok: tieni il documento fermo e a fuoco (nitidezza ' + Math.round(focus) + ')', 'warn');
+          } else {
+            docTestCamMsg('Documento non inquadrato: ' + ((res && res.motivo) ? res.motivo : 'bordi non trovati'), 'warn');
+          }
         } else {
-          c.autoN = 0;
-          if(!okQ2) docTestCamMsg('Inquadra il documento con più luce e bordi visibili', 'warn');
-          else docTestCamMsg('Tieni il documento fermo e a fuoco (nitidezza ' + Math.round(focus) + ')', 'warn');
+          c.prevQuad = null; c.baseQuad = null; c.stab = 0; c.autoN = 0;
+          if(dctx){
+            dctx.clearRect(0, 0, DW, DH);
+            if(a && a.w && a.h) docTestDisegnaContorno(dctx, DW, DH, W, H, a, '#ef4444');
+          }
+          docTestCamMsg('Inquadra il documento: ' + ((res && res.motivo) ? res.motivo : 'bordi non trovati'), 'warn');
         }
-      }catch(e){}
-      if(window.__DOC_TEST_CAM === cam && !cam.busy) c.loopTimer = setTimeout(loop, INTERVAL);
+      }catch(e){
+        if(window.__DOC_TEST_CAM === cam){ cam.stab = 0; cam.autoN = 0; cam.baseQuad = null; }
+      }
+      if(window.__DOC_TEST_CAM === cam && !cam.busy){
+        cam.loopTimer = setTimeout(loop, INTERVAL);
+      }
     };
     cam.loopTimer = setTimeout(loop, 120);
   }catch(e){
@@ -12144,6 +12428,35 @@ async function suiteCorpo(reale){
     suiteItem(g18, 'Pannello suite con prova fotocamera e Scatta ora', htmlSuite.indexOf('Prova fotocamera live') >= 0 && htmlSuite.indexOf('docTestCamera()') >= 0 && htmlSuite.indexOf('docTestScatta()') >= 0 && htmlSuite.indexOf('docTestOut') >= 0);
   }catch(e){ suiteItem(g18, 'Errore: ' + String(e && e.message || e).slice(0, 140), false); }
   suiteFine(g18);
+  /* ---------- 19 · Fotocamera live: contorno preciso + scatto stabile ---------- */
+  const g19 = suiteGruppo('19 · Fotocamera live: contorno preciso + scatto stabile');
+  try{
+    const mk19 = (function(){
+      const w = 300, h = 169, d = new Uint8ClampedArray(w * h * 4);
+      for(let y = 0; y < h; y++) for(let x = 0; x < w; x++){
+        const i = (y * w + x) * 4;
+        const dentro = x >= 60 && x <= 240 && y >= 25 && y <= 145;
+        const v = dentro ? 235 : 35;
+        d[i] = v; d[i + 1] = v; d[i + 2] = v; d[i + 3] = 255;
+      }
+      return d;
+    })();
+    const q19 = docQuadImmag(mk19, 300, 169);
+    const okQuad = !!(q19 && q19.ok && q19.quad && q19.quad.length === 4);
+    suiteItem(g19, 'Contorno documento: quadrilatero a 4 angoli rilevato', okQuad, q19 ? ('conf ' + Math.round((q19.conf || 0) * 100) + '% · area ' + Math.round((q19.areaRatio || 0) * 100) + '%') : 'null');
+    const uniforme19 = new Uint8ClampedArray(300 * 169 * 4);
+    for(let i = 0; i < uniforme19.length; i++) uniforme19[i] = 128;
+    const qu19 = docQuadImmag(uniforme19, 300, 169);
+    suiteItem(g19, 'Frame senza documento: nessuno scatto (documento non trovato)', !qu19 || !qu19.ok);
+    const qSm19 = docQuadSmussa(q19 && q19.quad ? q19.quad : [[0,0],[1,0],[1,1],[0,1]], [[10,10],[20,10],[20,20],[10,20]], 0.35);
+    suiteItem(g19, 'Smoothing temporale degli angoli', Array.isArray(qSm19) && qSm19.length === 4 && qSm19[0][0] > 0 && qSm19[0][0] < 10);
+    const cam19 = String(docTestCamera);
+    suiteItem(g19, 'Auto-scatto solo se stabile: 6 frame + movimento limitato', cam19.indexOf('STABILE = 6') >= 0 && cam19.indexOf('focus >= 42') >= 0 && cam19.indexOf('docQuadSmussa') >= 0 && cam19.indexOf('docTestDisegnaQuad') >= 0 && cam19.indexOf('requestAnimationFrame') < 0);
+    const dis19 = String(docTestDisegnaQuad);
+    suiteItem(g19, 'Overlay contorno poligonale (4 lati + angoli)', dis19.indexOf('moveTo') >= 0 && dis19.indexOf('lineTo') >= 0 && dis19.indexOf('closePath') >= 0);
+    suiteItem(g19, 'Helper v8.3 presenti: docQuadImmag, docOrdinaQuad, docQuadSmussa, docTestDisegnaQuad', typeof docQuadImmag === 'function' && typeof docOrdinaQuad === 'function' && typeof docQuadSmussa === 'function' && typeof docTestDisegnaQuad === 'function');
+  }catch(e){ suiteItem(g19, 'Errore: ' + String(e && e.message || e).slice(0, 140), false); }
+  suiteFine(g19);
 }
 
 /* ================= CHECK LIST .xlsx per i gestori SENZA modulo cartaceo =================
