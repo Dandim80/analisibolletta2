@@ -11136,9 +11136,14 @@ function docTestCameraStop(){
   if(c){
     try{ if(c.raf) cancelAnimationFrame(c.raf); }catch(e){}
     try{ if(c.timer) clearTimeout(c.timer); }catch(e){}
+    try{ if(c.loopTimer) clearTimeout(c.loopTimer); }catch(e){}
     try{ if(c.stream && c.stream.getTracks) c.stream.getTracks().forEach(function(t){ try{ t.stop(); }catch(e){} }); }catch(e){}
     var v = document.getElementById('docTestVid');
-    if(v){ try{ v.pause(); }catch(e){} try{ v.srcObject = null; }catch(e){} }
+    if(v){ try{ v.pause(); }catch(e){} try{ v.srcObject = null; }catch(e){} try{ v.style.display = 'none'; }catch(e){} }
+    var cv = document.getElementById('docTestCanvas');
+    if(cv && cv.getContext){ try{ var x = cv.getContext('2d'); if(x) x.clearRect(0, 0, cv.width, cv.height); }catch(e){} }
+    var wrap = document.getElementById('docTestCamWrap');
+    if(wrap) wrap.style.display = 'none';
     window.__DOC_TEST_CAM = null;
   }
   docTestCamMsg('');
@@ -11175,38 +11180,42 @@ async function docTestCamera(){
   var ctx = cv && cv.getContext ? cv.getContext('2d') : null;
   if(!wrap || !vid || !cv || !ctx){ docTestCamMsg('Anteprima fotocamera non disponibile in questo ambiente.', 'warn'); return; }
   wrap.style.display = 'block';
+  vid.style.display = 'block';
   docTestCamMsg('Attivo la fotocamera…');
   if(out) out.innerHTML = '<div class="alert info">Fotocamera attiva: inquadra il documento e tienilo fermo.</div>';
   try{
     var stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
-    var cam = { stream: stream, raf: 0, timer: 0, autoN: 0, last: 0, busy: false, area: null, canvas: cv, video: vid };
+    /* video nativo fluido; l'analisi gira su un canvas piccolo riusato (~5 volte al secondo) */
+    var small = document.createElement('canvas');
+    small.width = 300; small.height = 169;
+    var sctx = small.getContext ? small.getContext('2d', { willReadFrequently: true }) : null;
+    if(!sctx) throw new Error('canvas di analisi non disponibile');
+    var cam = { stream: stream, timer: 0, loopTimer: 0, autoN: 0, busy: false, area: null, canvas: cv, video: vid, small: small, sctx: sctx };
     window.__DOC_TEST_CAM = cam;
+    vid.muted = true;
     vid.srcObject = stream;
     try{ await vid.play(); }catch(e){}
+    var INTERVAL = 180;
     var loop = function(){
       var c = window.__DOC_TEST_CAM;
       if(!c || c !== cam) return;
       if(document.getElementById('docTestCanvas') !== c.canvas){ docTestCameraStop(); return; }
       var v = document.getElementById('docTestVid');
-      if(!v || !v.videoWidth){ c.raf = requestAnimationFrame(loop); return; }
-      var now = Date.now();
-      if(now - c.last >= 140 && !c.busy){
-        c.last = now;
-        var W = 360, H = Math.max(1, Math.round(360 * v.videoHeight / v.videoWidth));
-        var small = document.createElement('canvas');
-        small.width = W; small.height = H;
-        var sctx = small.getContext ? small.getContext('2d', { willReadFrequently: true }) : null;
-        if(!sctx){ c.raf = requestAnimationFrame(loop); return; }
-        sctx.drawImage(v, 0, 0, W, H);
-        var data = sctx.getImageData(0, 0, W, H).data;
+      if(!v || !v.videoWidth){ c.loopTimer = setTimeout(loop, 160); return; }
+      if(c.busy) return;
+      var W = c.small.width, H = Math.max(1, Math.round(W * v.videoHeight / v.videoWidth));
+      if(c.small.height !== H) c.small.height = H;
+      try{
+        c.sctx.drawImage(v, 0, 0, W, H);
+        var data = c.sctx.getImageData(0, 0, W, H).data;
         var a = docAreaImmag(data, W, H);
         var focus = docNitidezza(data, W, H, a);
         c.area = a;
-        var DW = 640, DH = Math.max(1, Math.round(640 * v.videoHeight / v.videoWidth));
+        var DW = 640, DH = Math.max(1, Math.round(DW * v.videoHeight / v.videoWidth));
         if(c.canvas.width !== DW || c.canvas.height !== DH){ c.canvas.width = DW; c.canvas.height = DH; }
         var dctx = c.canvas.getContext('2d');
         if(dctx){
-          dctx.drawImage(v, 0, 0, DW, DH);
+          dctx.clearRect(0, 0, DW, DH);
           var okQ = a.q >= 0.5, okF = focus >= 35;
           var col = (okQ && okF) ? '#16a34a' : (okQ ? '#f59e0b' : '#ef4444');
           if(a && a.w && a.h) docTestDisegnaContorno(dctx, DW, DH, W, H, a, col);
@@ -11226,10 +11235,10 @@ async function docTestCamera(){
           if(!okQ2) docTestCamMsg('Inquadra il documento con più luce e bordi visibili', 'warn');
           else docTestCamMsg('Tieni il documento fermo e a fuoco (nitidezza ' + Math.round(focus) + ')', 'warn');
         }
-      }
-      c.raf = requestAnimationFrame(loop);
+      }catch(e){}
+      if(window.__DOC_TEST_CAM === cam && !cam.busy) c.loopTimer = setTimeout(loop, INTERVAL);
     };
-    cam.raf = requestAnimationFrame(loop);
+    cam.loopTimer = setTimeout(loop, 120);
   }catch(e){
     docTestCameraStop();
     docTestCamMsg('Fotocamera non disponibile: ' + String(e && e.message || e).slice(0, 90), 'warn');
@@ -11347,9 +11356,9 @@ function vSuite(){
         <button class="btn btn-ghost" type="button" onclick="docTestScatta()">📸 Scatta ora</button>
         <button class="btn btn-ghost" type="button" onclick="docTestCameraStop()">Chiudi fotocamera</button>
       </div>
-      <div id="docTestCamWrap" style="display:none;position:relative;max-width:520px;margin:0 auto 8px">
-        <video id="docTestVid" autoplay playsinline muted style="display:none"></video>
-        <canvas id="docTestCanvas" width="640" height="360" style="width:100%;height:auto;border-radius:10px;background:#111;display:block"></canvas>
+      <div id="docTestCamWrap" style="display:none;position:relative;max-width:520px;margin:0 auto 8px;background:#111;border-radius:10px;overflow:hidden">
+        <video id="docTestVid" autoplay playsinline muted style="width:100%;height:auto;display:block;background:#111"></video>
+        <canvas id="docTestCanvas" width="640" height="360" style="position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none"></canvas>
       </div>
       <div id="docTestCamMsg" class="hint" style="min-height:18px;text-align:center"></div>
     </div>
@@ -12119,6 +12128,22 @@ async function suiteCorpo(reale){
     suiteItem(g17, 'OCR documenti invariato (ocr_testo) e helper v8.0 presenti', typeof ocrDocTestoServer === 'function' && typeof docElaboraFileDoc === 'function' && typeof docFileDaCanvas === 'function');
   }catch(e){ suiteItem(g17, 'Errore: ' + String(e && e.message || e).slice(0, 140), false); }
   suiteFine(g17);
+  /* ---------- 18 · Fotocamera live (video nativo + analisi leggera) ---------- */
+  const g18 = suiteGruppo('18 · Fotocamera live (video nativo + analisi leggera)');
+  try{
+    const fnCam = typeof docTestCamera === 'function' ? String(docTestCamera) : '';
+    const fnStop = typeof docTestCameraStop === 'function' ? String(docTestCameraStop) : '';
+    const fnReset = typeof docTestReset === 'function' ? String(docTestReset) : '';
+    const htmlSuite = (typeof vSuite === 'function') ? vSuite() : '';
+    const hasFn = ['docTestCamera','docTestScatta','docTestCameraStop','docTestDisegnaContorno'].every(function(n){ return typeof window[n] === 'function'; });
+    suiteItem(g18, 'Funzioni prova fotocamera live presenti', hasFn && typeof docAreaImmag === 'function' && typeof docNitidezza === 'function');
+    suiteItem(g18, 'Video nativo fluido + canvas overlay trasparente', htmlSuite.indexOf('id="docTestVid"') >= 0 && htmlSuite.indexOf('width:100%;height:auto;display:block') >= 0 && htmlSuite.indexOf('id="docTestCanvas"') >= 0 && htmlSuite.indexOf('position:absolute') >= 0 && htmlSuite.indexOf('pointer-events:none') >= 0);
+    suiteItem(g18, 'Loop leggero: setTimeout 180ms, canvas 300px riusato, willReadFrequently, no rAF', fnCam.indexOf('setTimeout') >= 0 && /INTERVAL\s*=\s*180/.test(fnCam) && fnCam.indexOf('willReadFrequently: true') >= 0 && /small\.width\s*=\s*300/.test(fnCam) && fnCam.indexOf('requestAnimationFrame') < 0 && fnCam.indexOf('loopTimer') >= 0);
+    suiteItem(g18, 'Stop pulisce loop/timer/stream e nasconde anteprima', fnStop.indexOf('loopTimer') >= 0 && fnStop.indexOf('srcObject = null') >= 0 && fnStop.indexOf("style.display = 'none'") >= 0);
+    suiteItem(g18, 'Reset ferma la fotocamera e pulisce il test', fnReset.indexOf('docTestCameraStop()') >= 0);
+    suiteItem(g18, 'Pannello suite con prova fotocamera e Scatta ora', htmlSuite.indexOf('Prova fotocamera live') >= 0 && htmlSuite.indexOf('docTestCamera()') >= 0 && htmlSuite.indexOf('docTestScatta()') >= 0 && htmlSuite.indexOf('docTestOut') >= 0);
+  }catch(e){ suiteItem(g18, 'Errore: ' + String(e && e.message || e).slice(0, 140), false); }
+  suiteFine(g18);
 }
 
 /* ================= CHECK LIST .xlsx per i gestori SENZA modulo cartaceo =================
