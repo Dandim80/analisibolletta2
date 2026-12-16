@@ -1345,7 +1345,7 @@ const OPERATORI_BROWSER = [
      ('... 2018 sulla Fatturazione Elettronica') finisce la parola 'Eni' e mascherava il venditore */
   ['Est Energy', /\best\s?energy|\bestenergy\b/i],
   ['Hera', /gruppo\s*hera|my\s*hera|\bhera\b/i],
-  ['Enel', /\benel\b/i], ['Eni', /\beni\b/i], ['Plenitude', /\bplenitude\b/i],
+  ['Enel', /\benel\b|servizio\s+elettrico\s+nazionale/i], ['Eni', /\beni\b/i], ['Plenitude', /\bplenitude\b/i],
   ['A2A', /\ba2a\b/i], ['Acea', /\bacea\b/i], ['Edison', /\bedison\b/i],
   ['ENGIE', /\bengie\b/i], ['Sorgenia', /\bsorgenia\b/i], ['Illumia', /\billumia\b/i],
   ['Estra', /\bestra\b/i], ['E.ON', /\be\.?on\b/i], ['Hera', /\bhera\b/i],
@@ -1361,6 +1361,59 @@ const OPERATORI_BROWSER = [
 function findOperatore(t){
   for(const [n, r] of OPERATORI_BROWSER){ if(r.test(t)) return n; }
   return '';
+}
+/* nota 293: bolletta con DUE fornitori distinti nello stesso PDF/OCR (es. luce Servizio
+   Elettrico Nazionale/Enel e gas Edison): il gestore si ricava PER MATERIA dagli operatori
+   citati vicino alle parole chiave di luce o gas. In assenza di un secondo fornitore resta
+   il gestore unico (findOperatore). */
+function findOperatoriMateria(t){
+  const testo = String(t || '');
+  const base = findOperatore(testo);
+  const out = { luce: base, gas: base };
+  if(!testo || testo.length < 80) return out;
+  const regole = {
+    luce: [[/energia\s+elettrica/gi, 3], [/servizio\s+elettrico/gi, 3], [/\bPOD\b/gi, 3], [/\bkWh\b/gi, 2], [/potenza\s+(?:impegnata|disponibile|contrattuale)/gi, 2], [/maggior\s+tutela/gi, 2]],
+    gas: [[/gas\s+naturale/gi, 3], [/\bgas\b/gi, 1], [/\bPDR\b/gi, 3], [/\bSmc\b/gi, 3], [/\bPSV\b/gi, 3], [/cottura\s+cibi|acqua\s+calda/gi, 2], [/riscaldamento/gi, 1]]
+  };
+  const nomi = [], regex = {};
+  for(const [n, r] of OPERATORI_BROWSER){ if(!regex[n]){ regex[n] = []; nomi.push(n); } regex[n].push(r); }
+  const punteggi = {};
+  for(const n of nomi){
+    const pos = [];
+    for(const r of regex[n]){
+      const rg = new RegExp(r.source, 'gi');
+      let m, k = 0;
+      while((m = rg.exec(testo)) && k < 120){ pos.push(m.index); k++; }
+    }
+    if(!pos.length) continue;
+    let sl = 0, sg = 0;
+    for(const p of pos){
+      const w = testo.slice(Math.max(0, p - 500), Math.min(testo.length, p + 500));
+      for(const [rx, peso] of regole.luce){ const mm = w.match(rx); if(mm) sl += mm.length * peso; }
+      for(const [rx, peso] of regole.gas){ const mm = w.match(rx); if(mm) sg += mm.length * peso; }
+    }
+    punteggi[n] = { sl, sg };
+  }
+  for(const mat of ['luce', 'gas']){
+    const campo = mat === 'luce' ? 'sl' : 'sg';
+    let best = '', bestS = 0;
+    for(const n of nomi){ const s = punteggi[n] ? punteggi[n][campo] : 0; if(s > bestS){ bestS = s; best = n; } }
+    const baseS = (punteggi[base] || {})[campo] || 0;
+    if(bestS >= 4 && best && (best === base || bestS > baseS)) out[mat] = best;
+  }
+  return out;
+}
+/* applica i gestori per materia a un risultato di lettura (d) */
+function applicaGestoriMateria(d, testo){
+  if(!d) return d;
+  const tx = String(testo || '');
+  const opM = tx ? findOperatoriMateria(tx) : { luce: '', gas: '' };
+  const base = findOperatore(tx) || String(d.gestore || d.operatore || '');
+  const sL = String(d.gestore_luce || '').trim(), sG = String(d.gestore_gas || '').trim();
+  d.gestore = base || sL || sG || '';
+  d.gestore_luce = (sL && sL !== base) ? sL : (opM.luce || sL || d.gestore);
+  d.gestore_gas = (sG && sG !== base) ? sG : (opM.gas || sG || d.gestore);
+  return d;
 }
 function findPotenza(t){
   /* 12/11: fatture a colonne — etichetta e numero su righe diverse (ELISIR:
@@ -3496,7 +3549,13 @@ async function analizzaBollettaBrowser(file, onProg, opt){
   if(onProg) onProg('Analizzo consumi, prezzi, intestatario e scadenze…');
   window.__BOL_TXT_ULT = { testo: t.text, file: (file && file.name) || '', ocr: !!usaOcr };
   let d = ocrSrv ? ocrSrv : parseBollettaText(t.text);
-  if(!ocrSrv){ d.gestore = findOperatore(t.text); d.pagine = t.pages; }
+  if(!ocrSrv){ d.gestore = findOperatore(t.text); d.pagine = t.pages; applicaGestoriMateria(d, t.text); }
+  else {
+    if(!d.gestore) d.gestore = String(d.operatore || '');
+    const _txOcr = String(d.__testoOCR || '');
+    if(_txOcr) applicaGestoriMateria(d, _txOcr);
+    else { d.gestore_luce = d.gestore_luce || d.gestore || ''; d.gestore_gas = d.gestore_gas || d.gestore || ''; }
+  }
   /* nota 146v9bis: lettura automatica non tentata (scansione/foto) */
   if(ricco < 300 && !ocrSrv) d.__scansione = true;
   // il testo può essere pieno di caratteri ma strutturato male (pagine ruotate, colonne invertite):
@@ -3504,7 +3563,13 @@ async function analizzaBollettaBrowser(file, onProg, opt){
   if(!ocrSrv && parseVuoto(d) && ocrOk){
     if(onProg) onProg('Il testo della bolletta non si riesce a leggere: provo con OCR Google…');
     const o2 = await ocrBollettaServer(file, onProg);
-    if(o2 && !parseVuoto(o2)){ d = o2; usaOcr = true; ocrSrv = o2; }
+    if(o2 && !parseVuoto(o2)){
+      d = o2; usaOcr = true; ocrSrv = o2;
+      if(!d.gestore) d.gestore = String(d.operatore || '');
+      const _txOcr2 = String(d.__testoOCR || '');
+      if(_txOcr2) applicaGestoriMateria(d, _txOcr2);
+      else { d.gestore_luce = d.gestore_luce || d.gestore || ''; d.gestore_gas = d.gestore_gas || d.gestore || ''; }
+    }
   }
   /* nota 285: guardie sui dati OCR (prima di DUALLA e arricchisciPrezzo) */
   if(ocrSrv) sistemaLetturaOcr(d);
@@ -3590,6 +3655,7 @@ async function analizzaImgBrowser(file, opt){
   const d = parseBollettaText(o.data.text);
   d.gestore = findOperatore(o.data.text);
   d.pagine = 1;
+  applicaGestoriMateria(d, o.data.text);
   arricchisciPrezzo(d, o.data.text);
   return d;
 }
@@ -3667,7 +3733,16 @@ function analisiCompletaBrowser(parti){
     .filter(p => p.tipo === mat && p.dati && !(p.dati.kwh_anno || p.dati.smc_anno))
     .map(p => String(p.file || 'contatore')))].slice(0, 12);
   /* gestore PER MATERIA: alert stima con due bollette (luce e gas gestori diversi) */
-  const gestMateria = m => [...new Set((parti || []).filter(p => p.tipo === m && (p.gestore || (p.dati && p.dati.gestore))).map(p => p.gestore || (p.dati && p.dati.gestore)))].join(' + ') || '';
+  const gestMateria = m => {
+    const visti = [];
+    for(const p of (parti || [])){
+      const d = p.dati || {};
+      const gm = String((m === 'luce' ? d.gestore_luce : d.gestore_gas) || '').trim();
+      if(gm){ if(visti.indexOf(gm) < 0) visti.push(gm); continue; }
+      if(p.tipo === m){ const g = String(p.gestore || d.gestore || '').trim(); if(g && visti.indexOf(g) < 0) visti.push(g); }
+    }
+    return visti.join(' + ');
+  };
 
   let luce = bl ? {
     consumo_anno: sL.tot || bl.kwh_anno, prezzo_attuale_kwh: ((podUnici.size > 1 || sL.senzaP.length) && sL.mediaP) ? sL.mediaP : (bl.attuale_kwh || 0),   /* nota 146y: senza altri prezzi niente media: 0 = manca, lo stima il mercato */
@@ -3811,7 +3886,11 @@ function analisiCompletaBrowser(parti){
     attuale_smc: gas ? gas.prezzo_attuale_smc : 0, smc_anno: gas ? gas.consumo_anno : 0,
     dispacciamento_luce: luce ? (luce.dispacciamento || 0) : 0
   };
-  const gestoriAttuali = [...new Set((parti || []).map(p => p.gestore || (p.dati && p.dati.gestore) || '').filter(Boolean))];
+  const gestoriAttuali = [...new Set((parti || []).reduce((acc, p) => {
+    const d = p.dati || {};
+    [p.gestore || d.gestore || '', d.gestore_luce || '', d.gestore_gas || ''].forEach(g => { if(g) acc.push(String(g)); });
+    return acc;
+  }, []))];
   /* nota di credito netta (consumi a 0): il motivo di destino viene ritornato alla vista */
   const gestoreNC = t => { const h = (parti || []).find(p => p.tipo === t && p.dati && p.dati.__notaCredito); return h && h.dati.gestore ? h.dati.gestore : ''; };
   const motivoNC = [
