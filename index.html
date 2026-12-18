@@ -25,6 +25,11 @@
      conferma umana; mai inventare dati.
      Il resto del build é identico alla v5.0/v4.3 aggiornata (stesse chiavi
      localStorage/disabilitazioni: la sessione si riprende).
+           v8.5 (dic 2026): PLURIOFFERTA BUSINESS. Per le aziende, quando un
+     gestore ha offerte a prezzo fisso con durata diversa (es. Enel Corporate
+     12/24/36 mesi, prezzi diversi), la vista offerte mostra tutte le varianti
+     di durata dello stesso gestore (la migliore per ciascuna durata), non solo
+     la prima. I privati restano con una card per gestore.
            v5.4 (nov 2026): AUTO-SERVIZIO COMPLETO per i privati. Il privato
       compila e invia la richiesta da solo (Eni ed Est Energy con PDA
       autocompilante; gli altri gestori con la check list XLSX all'ufficio).
@@ -6213,6 +6218,48 @@ function notaVincoloCard(o){
     + apri
     + '</div>';
 }
+/* PLURIOFFERTA BUSINESS (v8.5): un'azienda vede tutte le alternative a prezzo
+   fisso dello stesso gestore quando cambia la durata (es. Enel Corporate
+   12/24/36 mesi con prezzi diversi): una card per ogni durata, la migliore
+   per convenienza, con la lista sempre ordinata per risparmio.
+   I privati restano con una sola card per gestore. */
+function mesiPrezzoFisso(o){
+  if(!o) return 0;
+  const d = v => Number((v && (v.garanzia_mesi || v.mesi)) || 0);
+  const dL = prezzoFissoLuce(o) ? d(o.vincolo_luce || o.vincolo) : 0;
+  const dG = prezzoFissoGas(o) ? d(o.vincolo_gas || o.vincolo) : 0;
+  return dL || dG || ((prezzoFissoLuce(o) || prezzoFissoGas(o)) ? d(o.vincolo) : 0);
+}
+function plurioffertaBusiness(primari, orderedView){
+  const out = [];
+  const pos = new Map();
+  orderedView.forEach((o, i) => pos.set(o, i));
+  for(const p of primari){
+    out.push(p);
+    const g = normGest(p.gestore);
+    /* orderedView e' gia' ordinato per convenienza: la prima card di ogni
+       durata e' la migliore offerta a prezzo fisso di quella durata. */
+    const perDur = new Map();
+    for(const o of orderedView){
+      if(normGest(o.gestore) !== g) continue;
+      if(outFasci(o)) continue;
+      const dur = mesiPrezzoFisso(o);
+      if(!dur) continue;
+      if(!perDur.has(dur)) perDur.set(dur, o);
+    }
+    if(perDur.size < 2) continue;
+    const varianti = [...perDur.values()].sort((a, b) => (pos.has(a) ? pos.get(a) : 1e9) - (pos.has(b) ? pos.get(b) : 1e9));
+    for(const o of varianti){
+      if(o === p || out.indexOf(o) >= 0) continue;
+      if(o.nomeCte && out.some(x => x !== o && x.gestore === o.gestore && String(x.nomeCte || '') === String(o.nomeCte || ''))) continue;
+      out.push(o);
+    }
+  }
+  /* ordine finale per risparmio come il resto della lista: le varianti di
+     durata non spezzano l'ordine di convenienza tra i gestori. */
+  out.sort((a, b) => (pos.has(a) ? pos.get(a) : 1e9) - (pos.has(b) ? pos.get(b) : 1e9));
+  return out;
+}
 function vOfferte(){
   showDock(true); markNav('offerte');
   /* nota 136: il cliente ha completato il test → lo registriamo (una volta sola) */
@@ -6241,7 +6288,10 @@ function vOfferte(){
   const orderedView = nessunaConveniente ? orderedAll : ordered;
   /* nota 146v6.4: la vista ridotta tiene UNA sola card per gestore (la migliore
      per risparmio): Enel Corporate ne aveva 7 e occupava tutta la lista. Le altre
-     restano visibili con "Mostra tutte le N offerte in vigore". */
+     restano visibili con "Mostra tutte le N offerte in vigore".
+     v8.5: per le AZIENDE si aggiungono le varianti dello stesso gestore con
+     durata diversa del prezzo fisso (es. Enel Corporate 12/24/36 mesi), cosi'
+     il cliente sceglie la durata preferita confrontando anche il prezzo. */
   const unaPerGestore = arr => {
     const visti = new Set();
     const out = [];
@@ -6253,7 +6303,11 @@ function vOfferte(){
     }
     return out;
   };
-  let list = state.mostraTutte ? orderedView : unaPerGestore(orderedView).slice(0, nMostrate);
+  const primariVista = unaPerGestore(orderedView).slice(0, nMostrate);
+  let list = state.mostraTutte
+    ? orderedView
+    : (state.cliente === 'azienda' ? plurioffertaBusiness(primariVista, orderedView) : primariVista);
+  const haPluriBusiness = state.cliente === 'azienda' && !state.mostraTutte && list.length > primariVista.length;
   /* MIX FRA GESTORI (aziende, 15/11): per un'azienda con luce e gas la
      combinazione migliore spesso è luce da un gestore e gas da un altro —
      nessuna card per gestore può mostrarla. I candidati sono le CTE
@@ -6330,7 +6384,9 @@ function vOfferte(){
   const attuali = [al.prezzo_attuale_kwh ? 'luce attuale ' + eurP(al.prezzo_attuale_kwh) + '/kWh' : '', ag.prezzo_attuale_smc ? 'gas attuale ' + eurP(ag.prezzo_attuale_smc) + '/Smc' : ''].filter(Boolean).join(' · ');
   const subOfferte = attuali
     ? ''
-    : 'Condizioni correnti dei gestori, in trasparenza. Ti mostro le ' + Math.min(nMostrate, list.length) + ' più convenienti: se vuoi le vedi tutte. Nessuna stima personalizzata: è il lavoro del consulente, in call.';
+    : 'Condizioni correnti dei gestori, in trasparenza. Ti mostro le ' + Math.min(nMostrate, primariVista.length) + ' più convenienti'
+      + (haPluriBusiness ? ' (con le alternative di durata dello stesso gestore)' : '')
+      + ': se vuoi le vedi tutte. Nessuna stima personalizzata: è il lavoro del consulente, in call.';
   const isInt = state.utenza === 'internet';
   /* nota 116: la card compatta dei dati sta FRA la prima e la seconda offerta
      (il cliente la vede subito), non in fondo.
@@ -6345,6 +6401,7 @@ function vOfferte(){
   <div class="anim">
     <p class="sub">${subOfferte}</p>
     ${pool.nota ? `<div class="alert info">${pool.nota}</div>` : ''}
+    ${haPluriBusiness ? `<div class="alert info">Per i gestori con offerte di durata diversa (es. 12, 24 o 36 mesi) trovi tutte le alternative in ordine di risparmio: scegli quella che preferisci.</div>` : ''}
     ${'' /* nota 264: via il banner «✅ Offerta selezionata: … La card completa è nella lista qui sotto…»:
          era ripetitivo. La card scelta resta evidenziata dal badge «✅ La tua scelta» e il suo
          pulsante dice già «▶ Continua la richiesta da dove l'hai lasciata». */}
