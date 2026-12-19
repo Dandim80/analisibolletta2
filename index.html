@@ -30,6 +30,19 @@
      12/24/36 mesi, prezzi diversi), la vista offerte mostra tutte le varianti
      di durata dello stesso gestore (la migliore per ciascuna durata), non solo
      la prima. I privati restano con una card per gestore.
+           v8.6 (dic 2026): tolto il pulsante del modulo unico dal wizard
+     azienda: per le aziende si usa solo il wizard guidato.
+           v8.7 (dic 2026): WIZARD BUSINESS UNICO + CHECK-LIST SEMPLIFICATA.
+     Un solo wizard azienda per tutti i fornitori: il passo Attivita/ATECO
+     compare solo per EstEnergy/HeraComm (PDA business), mentre per le
+     check-list viene saltato. Eni/Plenitude business non usa piu il PDA
+     consumer: esce con la check-list business come gli altri gestori senza
+     PDA. Nella check-list BIZ aggiunta la scelta BOLLETTA mail/cartacea,
+     corretta la PEC duplicata e tolte Attivita/ATECO dalle Note.
+      Nel passo Referente il campo e precompilato col legale rappresentante
+      (modificabile) e la PEC e obbligatoria; nel Documento l'upload sta sopra
+      i campi e l'OCR li compila da solo, con inserimento manuale se il
+      riconoscimento fallisce. Nella fornitura azienda il pulsante per copiare l'indirizzo dalla sede legale sta sopra i campi dell'indirizzo. L'assistente AI non si apre per le aziende (resta solo per i privati). Integrata la tabella ATECO Sorgenia 2026 (File_Ateco_2026.xlsx): nel passo fornitura azienda si dichiara l'eventuale richiesta di accise gas agevolate e si vede una pre-verifica dal codice ATECO; per le check-list il codice ATECO e facoltativo nella Ditta (lo compila anche la visura). Aggiunto il tasto Condividi su card e scheda offerta: link autonomo con snapshot della proposta (senza dati personali), messaggio precomposto, immagine-scheda PNG generata dal browser e vista in sola lettura proposta-condivisa. Link in formato compatto v2 (array + base64url, senza nomi file CTE ne' garanzia estesa): circa un terzo della lunghezza precedente; i vecchi link v1 restano decodificabili. Il link viene inoltre accorciato a 30 caratteri (https://www.pagotroppo.it/#AbC) tramite Apps Script v715i (mode salva_proposta/leggi_proposta, id 3 caratteri su Drive, scadenza 90 giorni, nessun dato personale): se il servizio non risponde resta il link lungo compatto. Aggiunto il wizard documenti business in versione BETA (alternativa al wizard guidato: bollette, visura, documento con OCR/parser e controllo dati) e il codice SDI accanto alla PEC (facoltativo, 7 caratteri alfanumerici).
            v5.4 (nov 2026): AUTO-SERVIZIO COMPLETO per i privati. Il privato
       compila e invia la richiesta da solo (Eni ed Est Energy con PDA
       autocompilante; gli altri gestori con la check list XLSX all'ufficio).
@@ -6459,6 +6472,7 @@ ${IC_G} Gas: ${mil(r.detG.consumo)} Smc × (${eur2(r.detG.base)} attuale − ${e
       ${fuoriF ? `<div style="margin:12px 0 2px;background:#fff7e6;border:1.5px solid #d97706;border-radius:10px;padding:12px 14px;font-size:.92rem">🔒 <b>Non per la tua fornitura</b> — ${fuoriF === 'potenza' ? 'potenza' : 'consumo'} fuori fascia${fOutTxt ? ' (riservata a ' + fOutTxt + ')' : ''}.<br><span style="color:var(--muted);font-size:.82rem">Risparmio teorico ${rStr}, ma i tuoi dati non rientrano nei requisiti: non viene proposta. Vedi le card in alto, compatibili con la tua fornitura.</span></div>`
         : (rStr ? `<div style="margin:12px 0 2px;background:linear-gradient(135deg,#eafaf0,#d5f0df);border:1px solid #9dd6b0;border-radius:13px;padding:15px 16px;font-size:.92rem;font-weight:800;text-align:center;cursor:pointer" onclick="apriSchedaOfferta(${ix})" title="Clicca per leggere la scheda completa di questa offerta">⚡ Risparmio stimato rispetto alla tua bolletta: <b style="color:#0d7a3f;font-size:2.1rem;font-family:var(--font-display);display:block;line-height:1.1">${rStr}</b><br><span style="color:var(--muted);font-size:.8rem">${ridSconto(o) ? 'Comprende il −' + ridSconto(o).pct + ' che si ottiene <b>solo attivando il RID bancario</b>.' : ''}</span></div>` : '')}
       ${fuoriF ? '' : ''}
+      ${fuoriF ? '' : `<div style="margin-top:10px;text-align:center"><button type="button" class="btn-link" style="font-weight:700;font-size:.85rem" onclick="condividiDaCard(${ix})">🔗 Condividi questa proposta</button></div>`}
       ${(fuoriF && !inCorso) ? '' : (inCorso ? `<button class="btn btn-primary" style="margin-top:12px" onclick="avviaOrdine('${gA}', '${cA}')">▶ Continua la richiesta da dove l'hai lasciata</button>` : `<div style="margin-top:12px;text-align:center"><div style="font-size:.85rem;color:var(--muted);line-height:1.35;margin-bottom:7px">👀 Guarda prezzi, vincoli e come funziona: dalla scheda puoi <b>attivare l'offerta</b>.</div><button class="btn btn-primary" style="font-size:1.02rem;font-weight:800;padding:13px 18px" onclick="apriSchedaOfferta(${ix})">📄 Vedi i dettagli e attiva l'offerta</button></div>`)}
 
 
@@ -6951,7 +6965,10 @@ function vOffertaDettaglio(){
         <h1 class="title" style="margin-bottom:2px">${o.gestore}</h1>
         ${'' /* nota 253: i nomi delle CTE sono un dettaglio tecnico dell'ufficio, non un'informazione per il cliente: stanno in fondo alla scheda, in corpo minuscolo (vedi sotto il telefono). */}
       </div>
-      <button class="btn-back-inline" style="margin-left:auto" onclick="(state.storia && state.storia.length) ? goBack() : go('offerte-view')">← Torna indietro</button>
+      <div style="margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+        ${fuoriF ? '' : '<button type="button" class="btn btn-ghost" style="width:auto;padding:7px 12px;font-size:.82rem" onclick="condividiScheda()">🔗 Condividi</button>'}
+        <button class="btn-back-inline" onclick="(state.storia && state.storia.length) ? goBack() : go('offerte-view')">← Torna indietro</button>
+      </div>
     </div>
     ${fuoriF ? `<div style="margin-top:12px;background:#fff7e6;border:1.5px solid #d97706;border-radius:10px;padding:12px 14px">🔒 <b>Non per la tua fornitura</b> (${fuoriF === 'potenza' ? 'potenza' : 'consumo'} fuori fascia): i dati del tuo contatore non rientrano nei requisiti, quindi questa offerta non si può attivare. Restano valide le card compatibili.</div>` : ''}
 
@@ -8422,6 +8439,7 @@ function ordineJson(){
       'dati_fornitura.attuale_fornitore_gas_autocomplete': f.fornitoreGas,
       'bolletta.pdr': f.pdr, 'bolletta.spesa_annua_gas': String(nIt(f.spesaGas) || ''),
       'dati_fornitura.utilizzi_gas': f.usiGas.join(','),
+      'dati_fornitura.accise_agevolate': state.cliente === 'azienda' ? (state.ordine.accise || '') : '',
       'dati_fornitura.installazione_tipo_luce': resiF ? 'SWITCH' : '',
       'dati_fornitura.installazione_tipo_gas': resiF ? 'SWITCH' : '' },
     step3_fatturazione: {
@@ -8449,6 +8467,7 @@ function ordineRiepilogoTesto(){
     rig.push('Referente: ' + [azR.referente, azR.telefono, azR.email].filter(Boolean).join(' · '));
     if(azR.ateco) rig.push('ATECO: ' + azR.ateco + (azR.attivita ? ' — ' + azR.attivita : ''));
     if(azR.pec) rig.push('PEC: ' + azR.pec);
+    if(azR.sdi) rig.push('SDI: ' + azR.sdi);
   } else {
     rig.push('Intestatario: ' + i['intestatario.nome'] + ' ' + i['intestatario.cognome']);
     rig.push('Email: ' + i['intestatario.email'] + ' — Tel: ' + i['intestatario.telefono']);
@@ -8472,6 +8491,13 @@ function ordineRiepilogoTesto(){
   }
   if(f['bolletta.pod']) rig.push('LUCE: fornitore attuale ' + f['dati_fornitura.attuale_fornitore_luce_autocomplete'] + ' · POD ' + f['bolletta.pod'] + (f['bolletta.potenza_impegnata'] ? ' · potenza ' + f['bolletta.potenza_impegnata'] + ' kW' : '') + ' · ' + f['bolletta.livello_tensione']);
   if(f['bolletta.pdr']) rig.push('GAS: fornitore attuale ' + f['dati_fornitura.attuale_fornitore_gas_autocomplete'] + ' · PDR ' + f['bolletta.pdr'] + (f['dati_fornitura.utilizzi_gas'] ? ' · usi: ' + f['dati_fornitura.utilizzi_gas'] : ''));
+  if(azR && state.ordine.accise){
+    rig.push('Accise gas agevolate (dichiarazione azienda): ' + (state.ordine.accise === 'si' ? 'SÌ, vuole usufruirne' : (state.ordine.accise === 'no' ? 'NO' : 'NON LO SO — verifichiamo dal codice ATECO')));
+  }
+  if(azR && azR.ateco && typeof atecoAgevolRiepilogo === 'function'){
+    const agevRig = atecoAgevolRiepilogo(azR.ateco);
+    if(agevRig) rig.push('Pre-verifica tabella Sorgenia 2026: ' + agevRig);
+  }
   if(p['bolletta.modalita_pagamento'] === 'BOLLETTINO'){
     rig.push('PAGAMENTO: bollettino — il fornitore richiederà nella prima fattura il deposito cauzionale di circa 50 € a fornitura (con RID nessun deposito)');
   } else {
@@ -8996,12 +9022,21 @@ function docPrefill(base, d){
   const wids = base === 'doc2'
     ? { docTipo:'w2DocTipo', docNumero:'w2DocNum', docEnte:'w2DocEnte', docData:'w2DocData' }
     : { docTipo:'wDocTipo', docNumero:'wDocNum', docEnte:'wDocEnte', docData:'wDocData' };
-  for(const map of [ids, wids]){
+  /* v8.7: anche i campi del wizard azienda si aggiornano appena l'OCR finisce */
+  const azids = base === 'doc2' ? null : { docTipo:'az_docTipo', docNumero:'az_docNum', docEnte:'az_docEnte', docData:'az_docData' };
+  for(const map of [ids, wids, azids]){
+    if(!map) continue;
     for(const k in map){
       if(p[k] === undefined) continue;
       const el = document.getElementById(map[k]);
       if(el && (!el.value || el.value === '') && (k !== 'docTipo' || el.tagName === 'SELECT')) el.value = p[k];
     }
+  }
+  if(base !== 'doc2' && state.cliente === 'azienda'){
+    const az = state.ordine.azienda || (state.ordine.azienda = {});
+    const nomeDoc = [p.nome, p.cognome].filter(Boolean).join(' ').trim();
+    if(nomeDoc && !az.rapp) az.rapp = nomeDoc;
+    if(p.cf && !az.rappCf) az.rappCf = p.cf;
   }
 }
 function docRicalcola(base){
@@ -9460,10 +9495,14 @@ async function bolletteAllegati(){
   return out;
 }
 /* nota 118: la copia del documento d'identità serve a TUTTE le aziende (check list
-   e modulo PDA del fornitore): un solo blocco usato dal wizard e dal modulo unico */
+   e modulo PDA del fornitore): un solo blocco usato dal wizard e dal modulo unico.
+   v8.7: prima lo spazio per caricare il documento, poi i campi dati: l'OCR li
+   compila da solo e restano comunque modificabili a mano se il riconoscimento fallisce. */
 function docAzBlocco(){
   const i = state.ordine.intestatario || (state.ordine.intestatario = {});
-  return '<div class="doc-grid">' +
+  return docBoxFronteRetro('doc') +
+    '<div class="hint" style="margin-top:8px">Carica prima il documento: <b>tipo, numero, rilasciato da e data</b> si compilano da soli leggendo la foto o il PDF. Se il riconoscimento non riesce, scrivili qui sotto a mano.</div>' +
+    '<div class="doc-grid" style="margin-top:8px">' +
     '<div><label class="fl" for="az_docTipo">Tipo</label><select id="az_docTipo" onchange="state.ordine.intestatario.docTipo=this.value">' +
       '<option value="">Tipo...</option><option value="CI"' + (i.docTipo === 'CI' ? ' selected' : '') + '>Carta d\'identità</option>' +
       '<option value="PATENTE"' + (i.docTipo === 'PATENTE' ? ' selected' : '') + '>Patente</option></select></div>' +
@@ -9473,7 +9512,6 @@ function docAzBlocco(){
       '" placeholder="Es. COMUNE DI VICENZA" oninput="state.ordine.intestatario.docEnte=this.value.toUpperCase()"></div>' +
     '<div><label class="fl" for="az_docData">Data di rilascio</label><input id="az_docData" value="' + ordEsc(i.docData) +
       '" placeholder="GG/MM/AAAA" oninput="state.ordine.intestatario.docData=this.value"></div></div>' +
-    docBoxFronteRetro('doc') +
     (docIdentitaMeta('doc') ? '' : '<div class="alert info" style="margin-top:8px;text-align:center">📎 <b>Fai 2 foto col tuo cellulare</b> oppure allega il PDF: serve il documento del legale rappresentante.</div>');
 }
 function docAzErrore(){
@@ -9872,10 +9910,10 @@ function scLinkTop(){
 }
 function vOrdineEntry(){
   const g = guidaInit();
-  /* nota 112: le aziende partono dal WIZARD GUIDATO (micro-passi); il modulo unico
-     resta a portata con 'Preferisco un modulo unico' */
-  const h = g.attiva ? vGuida()
-    : ((state.cliente === 'azienda') ? (state.ordine.aziendaManuale ? vOrdineAzienda() : vGuidaAz()) : vOrdine());
+  /* nota 112/v8.6: per le aziende si usa SOLO il wizard guidato (micro-passi);
+     il vecchio modulo unico non e' piu' raggiungibile. */
+  const h = (state.cliente === 'azienda') ? vGuidaAz()
+    : (g.attiva ? vGuida() : vOrdine());
   return scLinkTop() + h;
 }
 
@@ -10115,6 +10153,9 @@ function vOrdine2(){
   /* nota 117: per le aziende il form della fornitura non parla di residenza */
   const isAz = state.cliente === 'azienda';
   const zAz = state.ordine.azienda || {};
+  const accDich = state.ordine.accise || '';
+  const accAteco = String(zAz.ateco || '').trim();
+  const accLook = (isAz && accAteco) ? atecoAgevol(accAteco) : null;
   /* materie richieste = quelle delle BOLLETTE caricate + la materia dell'offerta
    scelta. Bolletta solo luce → la sezione gas non viene proprio chiesta, anche se
    all'inizio era stato selezionato "entrambi" (richiesta utente 06/11). */
@@ -10133,6 +10174,13 @@ function vOrdine2(){
     <h1 class="title">Dati della fornitura</h1>
     <p class="sub">Da bolletta o dai tuoi documenti: se manca qualcosa lo recuperiamo insieme in call.</p>
 
+    ${isAz ? `
+    <div class="alert info" style="margin-top:4px;margin-bottom:12px">
+      <b>Sede legale della ditta:</b> ${ordEsc([zAz.sede, zAz.cap, zAz.comune, zAz.provincia].filter(Boolean).join(', ') || 'da completare nei dati ditta')}
+      <div class="hint">Per un'azienda non chiediamo la residenza: la fornitura è l'indirizzo dove arriva la luce/gas.</div>
+      <button class="btn btn-ghost" style="margin-top:8px;width:auto;padding:6px 12px;font-size:.82rem" onclick="ordCopiaSedeAz()">📍 La fornitura è nella sede legale: copia l'indirizzo</button>
+    </div>` : ''}
+
     <div class="field"><label class="fl" for="ofInd">Indirizzo di fornitura (via)</label>
       <input id="ofInd" placeholder="Via / Corso ... (se dalla bolletta c'è la riga completa va bene così)" value="${ordEsc(f.indirizzo)}" oninput="state.ordine.fornitura.indirizzo=this.value"></div>
     <div class="field-row">
@@ -10145,13 +10193,7 @@ function vOrdine2(){
       <div class="field"><label class="fl" for="ofProv">Provincia</label><input id="ofProv" value="${ordEsc(f.provincia)}" placeholder="Es. VI" oninput="state.ordine.fornitura.provincia=this.value.toUpperCase()"></div>
     </div>
 
-        ${isAz ? `
-    <div class="alert info" style="margin-top:4px">
-      <b>Sede legale della ditta:</b> ${ordEsc([zAz.sede, zAz.cap, zAz.comune, zAz.provincia].filter(Boolean).join(', ') || 'da completare nei dati ditta')}
-      <div class="hint">Per un'azienda non chiediamo la residenza: la fornitura è l'indirizzo dove arriva la luce/gas.</div>
-      <button class="btn btn-ghost" style="margin-top:8px;width:auto;padding:6px 12px;font-size:.82rem" onclick="ordCopiaSedeAz()">📍 La fornitura è nella sede legale: copia l'indirizzo</button>
-    </div>
-
+    ${isAz ? `
     <div class="field"><label class="fl">Indirizzo di fatturazione</label>
       <div style="display:flex;gap:10px">
         <button class="btn ${zAz.fattAlt ? 'btn-ghost' : 'btn-primary'}" onclick="ordFattSedeAz()">Sede legale</button>
@@ -10193,14 +10235,29 @@ function vOrdine2(){
         <option value="CONDOMINIO" ${f.tipoAbitazione==='CONDOMINIO'?'selected':''}>In condominio (più di 6 unità abitative)</option>
         <option value="STABILE" ${f.tipoAbitazione==='STABILE'?'selected':''}>In stabile uni-plurifamiliare (massimo 6 unità)</option>
       </select></div>`}
-    <div class="field"><label class="fl">Per quali servizi usi il Gas?</label>
+    <div class="field"><label class="fl">${isAz ? 'Per quali servizi usi il Gas in azienda?' : 'Per quali servizi usi il Gas?'}</label>
       <div style="display:flex;gap:8px">
         ${usiOpt.map(u=>`<label style="flex:1;display:flex;align-items:center;justify-content:center;text-align:center;gap:6px;padding:8px;border:1px solid var(--border);border-radius:8px;cursor:pointer;font-size:.9rem"><input type="checkbox" ${f.usiGas.indexOf(u[0])>-1?'checked':''} onchange="state.ordine.fornitura.usiGas=this.checked?state.ordine.fornitura.usiGas.concat('${u[0]}'):state.ordine.fornitura.usiGas.filter(function(x){return x!=='${u[0]}';})"><span>${u[1]}</span></label>`).join('')}
-      </div></div>` : ''}
+      </div>${isAz ? '<div class="hint" style="margin-top:6px">Indica gli usi del gas dell\'azienda: li riportiamo nella check list per la verifica delle accise agevolate.</div>' : ''}</div>
+    ${isAz ? `
+    <div style="margin-top:14px;background:#f4f6fb;border:1.5px solid #bdc7dd;border-radius:10px;padding:12px 14px">
+      <label class="fl" style="margin-bottom:4px">Accise agevolate sul gas</label>
+      <div class="hint" style="margin-bottom:8px">Se l'azienda ne ha diritto, può dichiarare di voler usufruire delle <b>accise agevolate</b> sul gas (uso non domestico, altri impieghi, autotrazione). È una dichiarazione del cliente: l'ufficio la verifica prima di applicarla.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn ${accDich==='si'?'btn-primary':'btn-ghost'}" onclick="state.ordine.accise='si';render('ordine2')">Sì, voglio usufruirne</button>
+        <button type="button" class="btn ${accDich==='no'?'btn-primary':'btn-ghost'}" onclick="state.ordine.accise='no';render('ordine2')">No</button>
+        <button type="button" class="btn ${accDich==='non_so'?'btn-primary':'btn-ghost'}" onclick="state.ordine.accise='non_so';render('ordine2')">Non lo so: verificate voi</button>
+      </div>
+      ${accAteco
+        ? (accLook
+          ? '<div class="hint" style="margin-top:8px"><b>Pre-verifica tabella Sorgenia 2026</b> (codice ' + ordEsc(accLook.codiceInserito) + (accLook.codice !== accLook.codiceInserito ? ' → ' + ordEsc(accLook.codice) : '') + '): ' + (accLook.accisePossibile ? 'risulta un possibile uso non domestico per le accise gas.' : 'nessuna agevolazione accise gas prevista.') + (accLook.accise && !/^no$/i.test(accLook.accise) ? ' Dettaglio: ' + ordEsc(accLook.accise) + '.' : '') + (accLook.esclusioneRichiesta ? ' Serve presentare istanza di esclusione con documentazione.' : '') + '</div>'
+          : '<div class="hint" style="margin-top:8px">Codice ' + ordEsc(accAteco) + ' non trovato nella tabella Sorgenia 2026: lo verifichiamo noi in ufficio.</div>')
+        : '<div class="hint" style="margin-top:8px">Per la pre-verifica automatica inserisci il codice ATECO nella scheda Ditta (facoltativo). Se non lo sai, scegli «Non lo so: verificate voi».</div>'}
+    </div>` : ''}` : ''}
 
     <div id="oErr2"></div>
     <button class="btn btn-primary" style="margin-top:14px" onclick="ordControlla2()">Prosegui</button>
-    <button class="btn btn-ghost" style="margin-top:10px" onclick="go('ordine')">Indietro</button>
+    <button class="btn btn-ghost" style="margin-top:10px" onclick="(state.ordine.bis && state.ordine.bis.attivo) ? go('ordine-bis') : go('ordine')">Indietro</button>
   </div>`;
 }
 function ordControlla2(){
@@ -10229,6 +10286,9 @@ function ordControlla2(){
   if(usaG && !f.pdr){ ordErrore('oErr2','PDR obbligatorio per la richiesta sull\'offerta Gas.'); return; }
   if(usaG && state.cliente !== 'azienda' && !f.tipoAbitazione){ ordErrore('oErr2','Dimmi il tipo di abitazione (il fornitore lo chiede per il gas).'); return; }
   if(usaG && (!f.usiGas || !f.usiGas.length)){ ordErrore('oErr2','Segna per quali servizi usi il gas (cucina, acqua calda, riscaldamento): il fornitore lo chiede.'); return; }
+  if(usaG && state.cliente === 'azienda' && !['si','no','non_so'].includes(String(state.ordine.accise || ''))){
+    ordErrore('oErr2','Dimmi se vuoi usufruire delle accise agevolate sul gas (Sì, No o Non lo so).'); return;
+  }
   go('ordine3');
 }
 
@@ -10563,7 +10623,7 @@ async function ordGenera(){
   const emailCli = String((state.ordine.intestatario || {}).email || (state.ordine.azienda || {}).email || state.dati.email || '').trim();
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(emailCli)){
     /* nota 136: porto l'utente al passo con l'email e lì mostro l'errore */
-    try{ if(state.cliente === 'azienda'){ state.ordine.azStep = 4; go('ordine'); } else { go('ordine2'); } }catch(e){}
+    try{ if(state.cliente === 'azienda'){ const iRef = azPassi().indexOf('Referente'); state.ordine.azStep = iRef >= 0 ? iRef : 0; go('ordine'); } else { go('ordine2'); } }catch(e){}
     setTimeout(function(){
       try{ ordErrore('oErr2','Manca l\'email del cliente: la pratica da firmare arriva via email. Inseriscila qui.'); }catch(e){}
       try{
@@ -12338,6 +12398,7 @@ const CHECKLIST_TPL = {
       ['B14','BUSINESS'],['B15',"NOME SOCIETA':"],['B16','INDIRIZZO DI SEDE LEGALE:'],
       ['B17','INDIRIZZO DI FATTURAZIONE: (se diverso dalla sede legale)'],['B18','P.IVA:'],['B19','C.F. AZIENDA:'],
       ['B20','CELLULARE:'],['B21','MAIL:'],['B22','NOME TITOLARE:'],['B23','C.F. TITOLARE:'],['B25','PEC:'],
+      ['B26','BOLLETTA:'],['C26','CARTACEA'],['D26','MAIL'],
       ['B27','PAGAMENTO:'],['C27','SDD : IBAN'],['C28','BOLLETTINO'],['C29','BONIFICO'],
       ['B31','POD'],['C31','INDIRIZZO DI FORITURA'],['D31','POTENZA DISPONIBILE'],['F31','CONSUMO ANNUO'],['H31','OFFERTA'],
       ['A32','1'],['A33','2'],['A34','3'],['A35','4'],['A36','5'],
@@ -12351,6 +12412,7 @@ const CHECKLIST_TPL = {
     campi: {
       nome: 'C15', sede: 'C16', fatturazione: 'C17', piva: 'C18', cf: 'C19',
       cell: 'C20', mail: 'C21', titolare: 'C22', titCf: 'C23', pec: 'C25',
+      bollettaCarta: 'C26|append', bollettaMail: 'D26|append',
       sddIban: 'C27|append', bollettino: 'C28|append', bonifico: 'C29|append',
       pony: { pod: 'B32', indirizzo: 'C32', potenza: 'D32', consumo: 'F32', offerta: 'H32' },
       pdr: { pdr: 'B39', indirizzo: 'C39', consumo: 'D39', offerta: 'H39' },
@@ -12537,6 +12599,9 @@ async function compilaChecklist(opt){
   /* nota 117: la check list business vuole l'indirizzo completo di sede legale e
      fatturazione; "si" = stessa sede legale, non un testo da stampare */
   const sedeFull = [az.sede, [az.cap, az.comune, az.provincia].filter(Boolean).join(' ')].filter(Boolean).join(', ') || fornitura;
+  const accDichAz = ({si:'SÌ (dichiarazione del cliente)', no:'NO', non_so:'NON LO SO — da verificare in ufficio'})[ord.accise] || 'non indicato';
+  const agevBreveAz = (typeof atecoAgevolBreve === 'function' && az.ateco) ? atecoAgevolBreve(az.ateco) : '';
+  const usiTxtAz = (f.usiGas || []).map(u => u === 'cucina' ? 'cucina' : (u === 'acqua calda' ? 'acqua calda' : u)).join(', ');
   const dati = state.cliente === 'azienda' ? {
     nome: az.ragione || '',
     sede: sedeFull,
@@ -12547,7 +12612,7 @@ async function compilaChecklist(opt){
     mail: az.email || '',
     titolare: az.rapp || '',
     titCf: az.rappCf || '',
-    pec: az.pec ? ('PEC: ' + az.pec) : '',
+    pec: az.pec || '',
     pony: {
       pod: luceAtt ? String(f.pod || '').toUpperCase() : '',
       indirizzo: luceAtt ? fornitura : '',
@@ -12570,10 +12635,12 @@ async function compilaChecklist(opt){
     /* nota 198: bolletta — default MAIL, cartacea solo se scelta */
     bollettaCarta: (p.bolletta === 'carta') ? 'X' : '',
     bollettaMail: (p.bolletta === 'carta') ? '' : 'X',
-    note: 'Attività: ' + (az.attivita || 'da definire in call') + (az.ateco ? ' (ATECO ' + az.ateco + ')' : '') + '.'
-      + ' CTE luce: ' + cte + (cteGas ? ' · CTE gas: ' + cteGas : '') + (fine ? ' (valida fino al ' + fine + ')' : '') + '.'
+    note: 'CTE luce: ' + cte + (cteGas ? ' · CTE gas: ' + cteGas : '') + (fine ? ' (valida fino al ' + fine + ')' : '') + '.'
       + ' Pagamento: ' + (p.modalita === 'BOLLETTINO' ? 'bollettino' : (p.modalita === 'BONIFICO' ? 'bonifico' : 'SDD (RID)')) + '.'
-      + ' Agevolazioni IVA 10% / accise gas: da verificare in call.'
+      + (gasAtt ? ' Uso gas: ' + (usiTxtAz || 'non indicato') + '.' : '')
+      + (az.sdi ? ' SDI: ' + az.sdi + '.' : '')
+      + ' Accise gas agevolate: ' + accDichAz + (agevBreveAz ? ' — ' + agevBreveAz : '') + '.'
+      + ' IVA 10%: da verificare in call.'
   } : {
     nome: [i.nome, i.cognome].filter(Boolean).join(' '),
     cf: (i.cf || '').toUpperCase(),
@@ -13380,7 +13447,9 @@ async function compilaPda(opt){
     throw new Error('offerta attualmente disattivata in gestione-offerte: scegli un\'altra proposta ancora aperta');
   /* Eni/Plenitude: match per GESTORE (modulo CopiaPlenitude generico per prodotto):
      qualunque CTE nuova o rinnovata continua a generare PDA */
-  if(PDA_ENI_CONFIG.matchGestore.test(gest) || PDA_ENI_CONFIG.matchGestore.test(cte) || /plenitude|eni\b/i.test(cte)){
+  /* nota 200/v8.7: Eni/Plenitude BUSINESS non passa dal PDA consumer: per le
+     aziende resta il canale check-list (la PDA Eni si crea poi in ufficio) */
+  if(state.cliente !== 'azienda' && (PDA_ENI_CONFIG.matchGestore.test(gest) || PDA_ENI_CONFIG.matchGestore.test(cte) || /plenitude|eni\b/i.test(cte))){
     const b64 = await compilaPdaEni(opt2);   // il vecchio canale Eni (modulo con le CE incluse)
     return { b64, nomeFile: 'PDA-EniPlenitude.pdf', config: PDA_ENI_CONFIG };
   }
@@ -13410,6 +13479,884 @@ async function compilaPda(opt){
 }
 
 
+/* =====================================================================
+   CONDIVISIONE PROPOSTA (v8.7) — pulsante «Condividi» su card e scheda.
+   Genera un link autonomo con uno snapshot SOLO dell'offerta e (opzionale)
+   consumi/risparmio stimato: nessun dato personale del cliente.
+   Il link apre la vista in sola lettura «proposta-condivisa».
+   ===================================================================== */
+function _shStr(s, max){
+  return String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, max || 160);
+}
+function _shNum(v){
+  const n = Number(v);
+  return isFinite(n) ? n : 0;
+}
+function _shB64uEnc(s){
+  try{
+    const b = btoa(unescape(encodeURIComponent(String(s))));
+    return b.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }catch(e){ return ''; }
+}
+function _shB64uDec(t){
+  try{
+    let s = String(t || '').replace(/-/g, '+').replace(/_/g, '/');
+    while(s.length % 4) s += '=';
+    return decodeURIComponent(escape(atob(s)));
+  }catch(e){ return ''; }
+}
+function propostaUrlBase(){
+  let b = (typeof SITO_URL !== 'undefined' && SITO_URL) ? SITO_URL : 'https://www.pagotroppo.it/';
+  try{
+    if(/^https?:$/.test(location.protocol) && location.origin && location.pathname && !/github\.io$/i.test(location.hostname || '')){
+      b = location.origin + location.pathname;
+    }
+  }catch(e){}
+  return String(b).replace(/[?#].*$/, '');
+}
+function propostaTestoFascia(o){
+  const parti = [];
+  const pl = fasciaPotenzaStr((o.fasciaLuce || {}).potenza), pg = fasciaPotenzaStr((o.fasciaGas || {}).potenza);
+  const cl = fasciaConsumoStr((o.fasciaLuce || {}).consumo), cg = fasciaConsumoStr((o.fasciaGas || {}).consumo);
+  if(pl && pl === pg) parti.push('potenza ' + pl);
+  else if(pl) parti.push('Luce potenza ' + pl); else if(pg) parti.push('Gas potenza ' + pg);
+  if(cl && cl === cg) parti.push('consumi ' + cl);
+  else if(cl) parti.push('Luce consumi ' + cl); else if(cg) parti.push('Gas consumi ' + cg);
+  return parti.join(' · ').slice(0, 220);
+}
+function _shFasciaPrivata(s){
+  return String(s || '').replace(/Per la tua potenza[^.]*\./ig, '').replace(/la tua potenza/ig, 'la potenza').replace(/il tuo consumo/ig, 'il consumo').trim();
+}
+function creaSnapshotCondivisione(o, includeStima){
+  const snap = { v: 1, g: _shStr(o && o.gestore, 120) || 'Gestore', rl: new Date().toISOString().slice(0, 10) };
+  if(!o) return snap;
+  const cl = state.cliente === 'azienda' ? 'azienda' : 'privato';
+  snap.cl = cl;
+  const hasL = !!o.luce, hasG = !!o.gas;
+  snap.m = (hasL && hasG) ? 'luce-gas' : (hasG ? 'gas' : 'luce');
+  /* prezzi (stessi campi mostrati nella scheda) */
+  const pe = [], fi = [], sc = [];
+  if(o.luce) pe.push([_shStr(o.luce, 40), 'Luce' + (o.luceVariabile ? ' · variabile PUN' : '') + (o.mistoLuce ? ' (oltre soglia)' : '')]);
+  if(o.gas) pe.push([_shStr(o.gas, 40), 'Gas' + (o.gasVariabile ? ' · variabile PSV' : '') + (o.mistoGas ? ' (oltre soglia)' : '')]);
+  if(o.quotaFissaLuce) fi.push([_shStr(o.quotaFissaLuce, 40), 'Quota fissa Luce']);
+  if(o.quotaFissaGas) fi.push([_shStr(o.quotaFissaGas, 40), 'Quota fissa Gas']);
+  if(o.luceScontata) sc.push([_shStr(o.luceScontata, 40), 'Luce' + (o.pctL ? ' −' + _shStr(o.pctL, 8) + '%' : '') + ' — sconto già applicato']);
+  if(o.luceRid) sc.push([_shStr(o.luceRid, 40), 'Luce' + (o.pctDomL ? ' −' + _shStr(o.pctDomL, 8) + '%' : '') + ' con RID (solo addebito bancario)']);
+  if(o.gasScontato) sc.push([_shStr(o.gasScontato, 40), 'Gas' + (o.pctG ? ' −' + _shStr(o.pctG, 8) + '%' : '') + ' — sconto già applicato']);
+  if(o.gasRid) sc.push([_shStr(o.gasRid, 40), 'Gas' + (o.pctDomG ? ' −' + _shStr(o.pctDomG, 8) + '%' : '') + ' con RID (solo addebito bancario)']);
+  if(pe.length) snap.pe = pe;
+  if(fi.length) snap.fi = fi;
+  if(sc.length) snap.sc = sc;
+  if(o.solo_rid) snap.sr = true;
+  if(o.validaFino) snap.val = _shStr(o.validaFino, 10);
+  const fa = propostaTestoFascia(o);
+  if(fa) snap.fa = fa;
+  /* vincolo / durata / penale */
+  const v = o.vincolo || {};
+  const vn = {};
+  const dur = Number((typeof mesiPrezzoFisso === 'function' ? mesiPrezzoFisso(o) : 0) || v.garanzia_mesi || v.mesi || 0) || 0;
+  if(dur) vn.m = dur;
+  if(typeof penaleVale === 'function' ? penaleVale(o) : !!v.penale){
+    vn.p = true;
+    const pt = _shStr(v.penale_testo, 200); if(pt) vn.t = pt;
+    const tipo = _shStr(v.penale_tipo, 30); if(tipo) vn.pt = tipo;
+    const eur = _shNum(v.penale_eur); if(eur) vn.pe = eur;
+    const note = _shStr(v.penale_note, 120); if(note) vn.note = note;
+  }
+  if(Object.keys(vn).length) snap.vn = vn;
+  let gvRaw = '';
+  try{ gvRaw = String(typeof garanziaCard === 'function' ? garanziaCard(o) : ''); }catch(e){}
+  const gv = _shStr(_shFasciaPrivata(gvRaw.replace(/<[^>]*>/g, '').replace(/&[a-z]+;/gi, ' ')), 180);
+  if(gv) snap.gv = gv;
+  /* CTE pubblica (solo nome file, nessun dato personale) */
+  const cte = [];
+  const fl = _shStr(o.__luceFile || o.__luceCte || '', 150), fg = _shStr(o.__gasFile || o.__gasCte || '', 150);
+  if(fl) cte.push(fl);
+  if(fg && fg !== fl) cte.push(fg);
+  if(!cte.length && o.nomeCte) cte.push(_shStr(o.nomeCte, 150));
+  if(cte.length) snap.ct = cte;
+  /* consumi e risparmio stimato: SOLO se l'utente sceglie di includerli */
+  if(includeStima){
+    let rs = '';
+    try{ const r = risparmioOfferta(o); rs = (typeof rispStr === 'function' ? rispStr(r.tot_min_imp, r.tot_max_imp) : '') || ''; }catch(e){}
+    if(rs) snap.rs = _shStr(rs, 60);
+    const a = state.analisi || {}, ca = state.consumiAzienda || {};
+    const lu = _shNum((a.luce || {}).consumo_anno || ca.luce), ga = _shNum((a.gas || {}).consumo_anno || ca.gas);
+    const po = _shNum((a.luce || {}).potenza || ca.potenza);
+    const co = {};
+    if(lu) co.lu = Math.round(lu);
+    if(ga) co.ga = Math.round(ga);
+    if(po) co.po = po;
+    if(Object.keys(co).length) snap.co = co;
+  }
+  return snap;
+}
+/* ---------- payload link v2 COMPATTO: array JSON + base64url (sync, nessuna dipendenza) ----------
+   Link di esempio: ...?p=<base64url> di [2, gestore, data, flags, prezzi, fissi, sconti, ...]
+   La versione 1 (oggetto JSON) resta decodificabile per i link gia' condivisi.
+   Nel payload compatto NON entrano CTE (nomi file tecnici) ne' il testo esteso garanzia:
+   restano nella scheda originale e nell'immagine; il link resta autonomo e molto piu' corto. */
+var _SH_GEST = ['Enel','Eni','Plenitude','A2A','ENGIE','Sorgenia','Estra','Iren','Magis','Est Energy','HeraComm','SINERGY'];
+function _shDatePack(s){
+  const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? Number(m[1] + m[2] + m[3]) : 0;
+}
+function _shDateUnpack(n){
+  const v = Math.round(Number(n) || 0);
+  if(!(v >= 19000101 && v <= 29991231)) return '';
+  const t = String(v);
+  return t.slice(0, 4) + '-' + t.slice(4, 6) + '-' + t.slice(6, 8);
+}
+function _shValStrip(v, unit){
+  let t = String(v == null ? '' : v).replace(/\s+/g, '').replace(/€/g, '');
+  t = t.replace(new RegExp('\\/' + unit + '$', 'i'), '');
+  return /^[0-9][0-9.,]*$/.test(t) ? t : String(v == null ? '' : v).slice(0, 60);
+}
+function _shValRestore(v, unit){
+  const s = String(v == null ? '' : v);
+  if(!s) return '';
+  if(!/^[0-9]/.test(s)) return s;
+  return '€' + s + '/' + unit;
+}
+function _shPeCode(label){
+  const l = String(label || '').trim();
+  let gas = 0;
+  if(/^Gas\b/.test(l)) gas = 1;
+  else if(!/^Luce\b/.test(l)) return null;
+  let c = gas;
+  if(/variabile/.test(l)) c |= 2;
+  if(/oltre soglia/.test(l)) c |= 4;
+  return c;
+}
+function _shPeLabel(code){
+  let l = (code & 1) ? 'Gas' : 'Luce';
+  if(code & 2) l += (code & 1) ? ' · variabile PSV' : ' · variabile PUN';
+  if(code & 4) l += ' (oltre soglia)';
+  return l;
+}
+function _shFiCode(label){
+  const l = String(label || '').trim();
+  if(/^Quota fissa Luce/.test(l)) return 0;
+  if(/^Quota fissa Gas/.test(l)) return 1;
+  return null;
+}
+function _shFiLabel(code){ return code === 1 ? 'Quota fissa Gas' : 'Quota fissa Luce'; }
+function _shScCode(label){
+  const l = String(label || '').trim();
+  let gas = false, rid = false;
+  if(/^Gas\b/.test(l)) gas = true;
+  else if(!/^Luce\b/.test(l)) return null;
+  if(/con RID/.test(l)) rid = true;
+  const mp = l.match(/−([0-9.,]+)%/);
+  return [ (gas ? 2 : 0) + (rid ? 1 : 0), mp ? mp[1] : '' ];
+}
+function _shScLabel(code, pct){
+  let l = code >= 2 ? 'Gas' : 'Luce';
+  if(pct) l += ' −' + pct + '%';
+  l += ((code % 2) === 1) ? ' con RID (solo addebito bancario)' : ' — sconto già applicato';
+  return l;
+}
+function _shRowsPack(arr, kind){
+  if(!Array.isArray(arr)) return [];
+  const out = [];
+  for(const row of arr.slice(0, 8)){
+    if(!Array.isArray(row)) continue;
+    const val = String(row[0] == null ? '' : row[0]), lab = String(row[1] == null ? '' : row[1]);
+    if(!val && !lab) continue;
+    if(kind === 'pe'){
+      const code = _shPeCode(lab), unit = code === null ? (/Gas/.test(lab) ? 'Smc' : 'kWh') : ((code & 1) ? 'Smc' : 'kWh');
+      out.push([_shValStrip(val, unit), code === null ? lab : code]);
+    } else if(kind === 'fi'){
+      const code = _shFiCode(lab);
+      out.push([_shValStrip(val, 'mese'), code === null ? lab : code]);
+    } else {
+      const sc = _shScCode(lab);
+      if(sc){
+        const gas = sc[0] >= 2;
+        out.push([_shValStrip(val, gas ? 'Smc' : 'kWh'), sc[0], sc[1]]);
+      } else {
+        out.push([val, lab]);
+      }
+    }
+  }
+  return out;
+}
+function _shRowsUnpack(arr, kind){
+  if(!Array.isArray(arr)) return [];
+  const out = [];
+  for(const row of arr.slice(0, 8)){
+    if(!Array.isArray(row) || (!row[0] && !row[1])) continue;
+    const amt = String(row[0] == null ? '' : row[0]), code = row[1];
+    if(typeof code === 'number'){
+      if(kind === 'pe'){
+        const gas = (code & 1) === 1;
+        out.push([_shValRestore(amt, gas ? 'Smc' : 'kWh'), _shPeLabel(code)]);
+      } else if(kind === 'fi'){
+        out.push([_shValRestore(amt, 'mese'), _shFiLabel(code)]);
+      } else {
+        const gas = code >= 2;
+        out.push([_shValRestore(amt, gas ? 'Smc' : 'kWh'), _shScLabel(code, String(row[2] || ''))]);
+      }
+    } else {
+      const lab = String(code == null ? '' : code);
+      let unit = 'mese';
+      if(kind === 'pe') unit = /Gas/.test(lab) ? 'Smc' : 'kWh';
+      else if(kind === 'sc') unit = /Gas/.test(lab) ? 'Smc' : 'kWh';
+      out.push([_shValRestore(amt, unit), lab]);
+    }
+  }
+  return out;
+}
+function _shFaPack(fa){
+  let s = String(fa || '');
+  if(!s) return '';
+  return s.replace(/\bLuce\b/g, 'L').replace(/\bGas\b/g, 'G').replace(/\bpotenza\b/g, 'P')
+    .replace(/\bconsumi\b/g, 'C').replace(/\bkWh\/anno\b/g, 'k').replace(/\bSmc\/anno\b/g, 's')
+    .replace(/\s*kW\b/g, 'w').replace(/≤/g, '<').replace(/–/g, '-').replace(/ · /g, ';').slice(0, 220);
+}
+function _shFaUnpack(s){
+  let t = String(s || '');
+  if(!t) return '';
+  return t.replace(/k/g, 'kWh/anno').replace(/s/g, 'Smc/anno').replace(/w/g, ' kW')
+    .replace(/C/g, 'consumi').replace(/P/g, 'potenza').replace(/L/g, 'Luce').replace(/G/g, 'Gas')
+    .replace(/</g, '≤').replace(/;/g, ' · ').replace(/-/g, '–');
+}
+function propostaSnapCompact(s){
+  const s0 = s || {};
+  let gest = _shStr(s0.g, 120) || '';
+  const gi = _SH_GEST.indexOf(gest);
+  if(gi >= 0) gest = gi;
+  const cl = s0.cl === 'azienda' ? 1 : 0;
+  const m = s0.m === 'luce-gas' ? 2 : (s0.m === 'gas' ? 1 : 0);
+  const flags = cl | (m << 1) | (s0.sr ? 8 : 0);
+  /* risparmio: numero se min=max, altrimenti [min,max] */
+  let rs = null;
+  const rsm = String(s0.rs || '').trim().match(/€\s*([\d.]+)(?:\s*[–-]\s*€\s*([\d.]+))?\/anno/i);
+  if(rsm){
+    let a = Number(rsm[1].replace(/\./g, '')) || 0;
+    let b = rsm[2] ? (Number(rsm[2].replace(/\./g, '')) || 0) : a;
+    if(/^fino\s+a/i.test(String(s0.rs || '').trim())){ b = a; a = 0; }
+    rs = (a === b) ? a : [a, b];
+  }
+  /* consumi/potenza */
+  let co = null;
+  if(s0.co && typeof s0.co === 'object'){
+    const lu = Math.round(_shNum(s0.co.lu)), ga = Math.round(_shNum(s0.co.ga)), po = _shNum(s0.co.po);
+    if(lu || ga || po){
+      co = [lu, ga, po];
+      while(co.length && !co[co.length - 1]) co.pop();
+    }
+  }
+  /* vincolo/penale: [mesi, penale?, tipo, eur, note, testo] */
+  let vn = null;
+  if(s0.vn && typeof s0.vn === 'object'){
+    const v = s0.vn;
+    const ptM = { tabella:'t', una_tantum:'u', mese:'m', formula:'f', da_verificare:'d' };
+    const a = [ Math.round(_shNum(v.m)), v.p ? 1 : 0, ptM[v.pt] || _shStr(v.pt, 30), Math.round(_shNum(v.pe)), _shStr(v.note, 120), _shStr(v.t, 200) ];
+    while(a.length > 2 && (a[a.length - 1] === '' || a[a.length - 1] === 0)) a.pop();
+    if(a.length > 2 || a[0] || a[1]) vn = a;
+  }
+  const arr = [ 2, gest, _shDatePack(s0.rl), flags,
+    _shRowsPack(s0.pe, 'pe'), _shRowsPack(s0.fi, 'fi'), _shRowsPack(s0.sc, 'sc'),
+    _shDatePack(s0.val), vn, _shFaPack(s0.fa), rs, co ];
+  while(arr.length > 3 && (arr[arr.length - 1] === null || arr[arr.length - 1] === '')) arr.pop();
+  return arr;
+}
+function propostaSnapUnpack(a){
+  if(!Array.isArray(a) || a[0] !== 2) return null;
+  const gRaw = a[1];
+  const g = (typeof gRaw === 'number') ? _SH_GEST[gRaw] : String(gRaw || '');
+  if(!g) return null;
+  const flags = Math.round(Number(a[3]) || 0);
+  const m = (flags >> 1) & 3;
+  const s = { v: 1, g: _shStr(g, 120), rl: _shDateUnpack(a[2]), cl: (flags & 1) ? 'azienda' : 'privato', m: m === 2 ? 'luce-gas' : (m === 1 ? 'gas' : 'luce') };
+  if(flags & 8) s.sr = true;
+  const pe = _shRowsUnpack(a[4], 'pe'), fi = _shRowsUnpack(a[5], 'fi'), sc = _shRowsUnpack(a[6], 'sc');
+  if(pe.length) s.pe = pe;
+  if(fi.length) s.fi = fi;
+  if(sc.length) s.sc = sc;
+  const val = _shDateUnpack(a[7]);
+  if(val) s.val = val;
+  if(Array.isArray(a[8])){
+    const v = a[8], ptD = { t:'tabella', u:'una_tantum', m:'mese', f:'formula', d:'da_verificare' };
+    const vn = {};
+    if(_shNum(v[0])) vn.m = Math.round(_shNum(v[0]));
+    if(v[1]) vn.p = true;
+    if(v[2]) vn.pt = ptD[v[2]] || String(v[2]);
+    if(_shNum(v[3])) vn.pe = _shNum(v[3]);
+    if(v[4]) vn.note = String(v[4]);
+    if(v[5]) vn.t = String(v[5]);
+    if(Object.keys(vn).length) s.vn = vn;
+  }
+  const fa = _shFaUnpack(a[9]);
+  if(fa) s.fa = fa;
+  if(typeof a[10] === 'number' || Array.isArray(a[10])){
+    const mn = Array.isArray(a[10]) ? _shNum(a[10][0]) : _shNum(a[10]);
+    const mx = Array.isArray(a[10]) ? _shNum(a[10][1]) : _shNum(a[10]);
+    const rs = (typeof rispStr === 'function') ? rispStr(mn, mx) : '';
+    if(rs) s.rs = rs;
+  }
+  if(Array.isArray(a[11])){
+    const co = {};
+    if(_shNum(a[11][0])) co.lu = Math.round(_shNum(a[11][0]));
+    if(_shNum(a[11][1])) co.ga = Math.round(_shNum(a[11][1]));
+    if(_shNum(a[11][2])) co.po = _shNum(a[11][2]);
+    if(Object.keys(co).length) s.co = co;
+  }
+  return s;
+}
+function propostaLinkDaSnapshot(snap){
+  const arr = propostaSnapCompact(snap);
+  return propostaUrlBase() + '?p=' + _shB64uEnc(JSON.stringify(arr));
+}
+function propostaDecodifica(token){
+  if(!token || !/^[A-Za-z0-9_-]{16,8000}$/.test(String(token))) return null;
+  const txt = _shB64uDec(token);
+  if(!txt) return null;
+  try{
+    const s = JSON.parse(txt);
+    if(Array.isArray(s)) return propostaSnapUnpack(s);
+    if(!s || typeof s !== 'object' || s.v !== 1 || !s.g) return null;
+    return s;   /* legacy v1 (link gia' condivisi) */
+  }catch(e){ return null; }
+}
+
+/* ---------- LINK CORTI (30 caratteri: https://www.pagotroppo.it/#AbC) ----------
+   Il link lungo ?p= resta il fallback autonomo (funziona sempre, anche offline).
+   Se Apps Script risponde, il link corto punta a un id di 3 caratteri salvato su
+   Google Drive; in lettura si richiama leggi_proposta e si ricostruisce lo snapshot.
+   Nessun dato personale nel payload e nessun tracciamento. */
+var _SH_CORTO_CACHE = {};
+var _SH_CORTO_PROM = {};
+function propostaLinkCorto(id){
+  return propostaUrlBase() + '#' + String(id || '');
+}
+function propostaIdCortoDaUrl(){
+  try{
+    if(location.search) return '';
+    const m = (location.hash || '').match(/^#([A-Za-z0-9]{3})$/);
+    return m ? m[1] : '';
+  }catch(e){ return ''; }
+}
+function propostaSnapDaPayload(payload){
+  try{
+    let a = payload;
+    if(typeof a === 'string') a = JSON.parse(a);
+    if(Array.isArray(a)) return propostaSnapUnpack(a);
+    if(a && typeof a === 'object' && a.v === 1 && a.g) return a;
+  }catch(e){}
+  return null;
+}
+function propostaCaricaCorta(id){
+  const pid = String(id || '');
+  if(!/^[A-Za-z0-9]{3}$/.test(pid) || typeof GOOGLE_SCRIPT_URL !== 'string') return Promise.resolve(null);
+  try{
+    return fetch(GOOGLE_SCRIPT_URL + '?mode=leggi_proposta&id=' + encodeURIComponent(pid), { cache: 'no-store' })
+      .then(function(r){ return r.json(); })
+      .then(function(j){ return (j && j.ok === 1) ? propostaSnapDaPayload(j.payload) : null; })
+      .catch(function(){ return null; });
+  }catch(e){ return Promise.resolve(null); }
+}
+function propostaSalvaCorta(payload){
+  const p = String(payload || '');
+  if(!p || typeof GOOGLE_SCRIPT_URL !== 'string') return Promise.resolve('');
+  if(_SH_CORTO_CACHE[p]) return Promise.resolve(_SH_CORTO_CACHE[p]);
+  if(_SH_CORTO_PROM[p]) return _SH_CORTO_PROM[p];
+  let pr;
+  try{
+    pr = fetch(GOOGLE_SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ mode: 'salva_proposta', payload: p, fp: (typeof fpBrowser === 'function' ? fpBrowser() : '') }),
+      cache: 'no-store'
+    }).then(function(r){ return r.json(); }).then(function(j){
+      const id = (j && j.ok === 1 && /^[A-Za-z0-9]{3}$/.test(String(j.id || ''))) ? String(j.id) : '';
+      if(id){
+        _SH_CORTO_CACHE[p] = id;
+        const ks = Object.keys(_SH_CORTO_CACHE);
+        if(ks.length > 40) delete _SH_CORTO_CACHE[ks[0]];
+      }
+      delete _SH_CORTO_PROM[p];
+      return id;
+    }).catch(function(){ delete _SH_CORTO_PROM[p]; return ''; });
+  }catch(e){ return Promise.resolve(''); }
+  _SH_CORTO_PROM[p] = pr;
+  return pr;
+}
+function propostaDaUrl(){
+  try{
+    const m = (location.search || '').match(/[?&]p=([A-Za-z0-9_-]+)/);
+    if(m) return propostaDecodifica(m[1]);
+    const h = (location.hash || '').match(/^#proposta=([A-Za-z0-9_-]+)/);
+    if(h) return propostaDecodifica(h[1]);
+  }catch(e){}
+  return null;
+}
+function propostaTestoMessaggio(snap, link, includeStima){
+  const mat = snap.m === 'luce-gas' ? 'luce e gas' : (snap.m === 'gas' ? 'gas' : 'luce');
+  let msg = 'Ti condivido questa proposta trovata su PagoTroppo: ' + snap.g + ' — ' + mat + (snap.cl === 'azienda' ? ' (azienda)' : '');
+  if(snap.vn && snap.vn.m) msg += ' — prezzo fisso ' + snap.vn.m + ' mesi';
+  if(includeStima && snap.rs){
+    msg += '. Risparmio stimato: ' + snap.rs;
+    const co = snap.co || {};
+    const q = [];
+    if(co.lu) q.push(mil(co.lu) + ' kWh/anno');
+    if(co.ga) q.push(mil(co.ga) + ' Smc/anno');
+    if(q.length) msg += ' (calcolato su ' + q.join(' e ') + ')';
+    msg += '.';
+  } else {
+    msg += '.';
+  }
+  if(snap.vn && snap.vn.p) msg += ' Attenzione: è previsto un onere di recesso anticipato.';
+  msg += ' Condizioni e dettagli: ' + link;
+  return msg;
+}
+function condividiLinkEOfferta(o, includeStima){
+  const snap = creaSnapshotCondivisione(o, includeStima !== false);
+  const link = propostaLinkDaSnapshot(snap);
+  const msg = propostaTestoMessaggio(snap, link, includeStima !== false);
+  return { snap: snap, link: link, msg: msg };
+}
+function condividiEsc(e){
+  if(e && (e.key === 'Escape' || e.key === 'Esc' || e.keyCode === 27)) condividiChiudi();
+}
+function condividiChiudi(){
+  const ov = document.getElementById('shareOv');
+  if(ov){ ov.innerHTML = ''; ov.style.display = 'none'; }
+  try{ document.body.style.overflow = ''; }catch(e){}
+  document.removeEventListener('keydown', condividiEsc);
+  window.__SHARE_OFF = null;
+}
+function condividiToggleStima(v){
+  window.__SHARE_STIMA = !!v;
+  condividiAggiorna();
+}
+function condividiAggiorna(){
+  const o = window.__SHARE_OFF;
+  const inc = window.__SHARE_STIMA !== false;
+  const box = document.getElementById('shareStima'); if(box) box.checked = inc;
+  if(!o) return;
+  const seq = (window.__SHARE_SEQ = (Number(window.__SHARE_SEQ) || 0) + 1);
+  const r = condividiLinkEOfferta(o, inc);
+  window.__SHARE_SNAP = r.snap; window.__SHARE_LINK = r.link; window.__SHARE_MSG = r.msg;
+  const lnk = document.getElementById('shareLink'); if(lnk) lnk.value = r.link;
+  const txt = document.getElementById('sharePreview'); if(txt) txt.textContent = r.msg;
+  const info = document.getElementById('shareInfo');
+  if(info) info.textContent = r.snap.rs ? ('Risparmio stimato incluso: ' + r.snap.rs) : 'Link senza consumi e senza risparmio stimato.';
+  const imgData = (typeof generaImmagineProposta === 'function') ? generaImmagineProposta(r.snap) : '';
+  window.__SHARE_IMG = imgData || '';
+  const imgEl = document.getElementById('shareImg');
+  if(imgEl){
+    if(imgData){ imgEl.src = imgData; imgEl.style.display = 'block'; }
+    else { if(imgEl.removeAttribute) imgEl.removeAttribute('src'); imgEl.style.display = 'none'; }
+  }
+  const noneEl = document.getElementById('shareImgNone');
+  if(noneEl) noneEl.style.display = imgData ? 'none' : 'block';
+  /* link corto (#AbC, 30 caratteri) in background: se non risponde resta il link lungo ?p= */
+  try{
+    const payload = JSON.stringify(propostaSnapCompact(r.snap));
+    propostaSalvaCorta(payload).then(function(id){
+      if(!id || window.__SHARE_SEQ !== seq) return;
+      const corto = propostaLinkCorto(id);
+      const msgCorto = propostaTestoMessaggio(r.snap, corto, inc);
+      window.__SHARE_LINK = corto; window.__SHARE_MSG = msgCorto;
+      const l2 = document.getElementById('shareLink'); if(l2) l2.value = corto;
+      const t2 = document.getElementById('sharePreview'); if(t2) t2.textContent = msgCorto;
+    }).catch(function(){});
+  }catch(e){}
+}
+function condividiCopiaTesto(t){
+  try{
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      return navigator.clipboard.writeText(t).then(function(){ return true; }).catch(function(){ return condividiCopiaFallback(t); });
+    }
+  }catch(e){}
+  return Promise.resolve(condividiCopiaFallback(t));
+}
+function condividiCopiaFallback(t){
+  try{
+    const ta = document.createElement('textarea');
+    ta.value = t; ta.setAttribute('readonly', 'readonly');
+    ta.style.position = 'fixed'; ta.style.left = '-9999px';
+    document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand('copy');
+    if(ta.parentNode) ta.parentNode.removeChild(ta);
+    return !!ok;
+  }catch(e){ return false; }
+}
+function condividiAzione(act){
+  if(!window.__SHARE_LINK || !window.__SHARE_MSG) condividiAggiorna();
+  const link = window.__SHARE_LINK || '', msg = window.__SHARE_MSG || '', snap = window.__SHARE_SNAP || {};
+  try{
+    if(act === 'wa'){
+      const u = 'https://wa.me/?text=' + encodeURIComponent(msg);
+      if(window.open) window.open(u, '_blank', 'noopener'); else location.href = u;
+    } else if(act === 'mail'){
+      const u = 'mailto:?subject=' + encodeURIComponent('Proposta PagoTroppo — ' + (snap.g || '')) + '&body=' + encodeURIComponent(msg);
+      location.href = u;
+    } else if(act === 'copy'){
+      condividiCopiaTesto(link).then(function(ok){
+        try{ if(typeof toast === 'function') toast(ok ? 'Link copiato negli appunti' : 'Copia non riuscita: seleziona il link e copialo a mano'); }catch(e){}
+      });
+    } else if(act === 'img'){
+      condividiScaricaImmagine();
+    } else if(act === 'native'){
+      if(navigator.share){
+        const file = condividiImmagineFile();
+        const data = { title: 'Proposta PagoTroppo — ' + (snap.g || ''), text: msg };
+        let conFile = false;
+        try{ if(file && navigator.canShare && navigator.canShare({ files: [file] })){ data.files = [file]; conFile = true; } }catch(e){}
+        if(!conFile) data.url = link;
+        navigator.share(data).catch(function(){});
+      } else {
+        condividiCopiaTesto(link).then(function(){ try{ if(typeof toast === 'function') toast('Link copiato negli appunti'); }catch(e){} });
+      }
+    }
+  }catch(e){
+    try{ if(typeof toast === 'function') toast('Non riesco ad aprire la condivisione: copia il link a mano'); }catch(e2){}
+  }
+}
+function condividiO(o){
+  if(!o){ try{ toast('Offerta non disponibile da condividere'); }catch(e){} return; }
+  window.__SHARE_OFF = o;
+  window.__SHARE_STIMA = true;
+  condividiMostra();
+}
+function condividiDaCard(i){
+  const o = (state.__schedeCard || [])[i];
+  if(!o){ try{ toast('Offerta non più in elenco: riapri la lista e riprova'); }catch(e){} return; }
+  condividiO(o);
+}
+function condividiScheda(){
+  if(!state.schedaOfferta){ try{ toast('Offerta non disponibile da condividere'); }catch(e){} return; }
+  condividiO(state.schedaOfferta);
+}
+function condividiMostra(){
+  const o = window.__SHARE_OFF;
+  if(!o) return;
+  let ov = document.getElementById('shareOv');
+  if(!ov){ ov = document.createElement('div'); ov.id = 'shareOv'; document.body.appendChild(ov); }
+  ov.style.cssText = 'position:fixed;inset:0;z-index:2147482600;background:rgba(10,22,40,.58);display:flex;align-items:flex-end;justify-content:center;padding:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
+  const g = _shStr(o.gestore, 120) || 'questa proposta';
+  const hasNative = !!(navigator && typeof navigator.share === 'function');
+  ov.innerHTML = '<div role="dialog" aria-modal="true" aria-label="Condividi proposta" style="width:100%;max-width:480px;max-height:92vh;overflow:auto;background:#fff;color:#102a62;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));box-shadow:0 -12px 40px rgba(10,30,60,.28)">'
+    + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><b style="font-size:1.05rem">🔗 Condividi la proposta</b><button type="button" onclick="condividiChiudi()" aria-label="Chiudi" style="margin-left:auto;border:0;background:#eef1f8;color:#102a62;border-radius:8px;padding:6px 10px;font-weight:700;cursor:pointer">✕</button></div>'
+    + '<div style="font-size:.86rem;color:#4b5d73;margin-bottom:10px">' + (typeof escapeHtml === 'function' ? escapeHtml(g) : String(g).replace(/</g, '&lt;')) + ' — condividi un\'immagine-scheda e/o un link che apre la proposta in sola lettura, senza i tuoi dati personali.</div>'
+    + '<label style="display:flex;align-items:flex-start;gap:8px;background:#f4f6fb;border:1px solid #d7deea;border-radius:10px;padding:10px;font-size:.84rem;cursor:pointer;margin-bottom:10px"><input id="shareStima" type="checkbox" checked onchange="condividiToggleStima(this.checked)" style="margin-top:2px"><span><b>Includi consumi e risparmio stimato</b><br><span id="shareInfo" style="color:#4b5d73;font-size:.78rem"></span></span></label>'
+    + '<div style="margin-bottom:10px;text-align:center;background:#f7f9fc;border:1px solid #e3e9f1;border-radius:10px;padding:8px">'
+    + '<img id="shareImg" alt="Anteprima immagine della proposta" style="max-width:100%;max-height:260px;border-radius:8px;display:none;margin:0 auto">'
+    + '<div id="shareImgNone" style="font-size:.78rem;color:#6b7a8f">Anteprima immagine non disponibile su questo browser: puoi comunque condividere il link.</div>'
+    + '</div>'
+    + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'
+    + (hasNative ? '<button type="button" onclick="condividiAzione(\'native\')" style="grid-column:1/-1;border:0;border-radius:10px;padding:11px 12px;font-weight:800;background:#102a62;color:#fff;cursor:pointer;font-size:.92rem">📤 Condividi…</button>' : '')
+    + '<button type="button" onclick="condividiAzione(\'wa\')" style="border:0;border-radius:10px;padding:11px 10px;font-weight:800;background:#25d366;color:#063a1a;cursor:pointer;font-size:.9rem">💬 WhatsApp</button>'
+    + '<button type="button" onclick="condividiAzione(\'mail\')" style="border:1px solid #cfd8e6;border-radius:10px;padding:11px 10px;font-weight:800;background:#fff;color:#102a62;cursor:pointer;font-size:.9rem">✉️ Email</button>'
+    + '<button type="button" onclick="condividiAzione(\'img\')" style="border:1px solid #cfd8e6;border-radius:10px;padding:11px 10px;font-weight:800;background:#fff;color:#102a62;cursor:pointer;font-size:.9rem">📸 Scarica immagine</button>'
+    + '<button type="button" onclick="condividiAzione(\'copy\')" style="border:1px solid #cfd8e6;border-radius:10px;padding:11px 10px;font-weight:800;background:#f4f6fb;color:#102a62;cursor:pointer;font-size:.9rem">📋 Copia link</button>'
+    + '</div>'
+    + '<div style="margin-top:12px"><label style="display:block;font-size:.78rem;font-weight:700;color:#4b5d73;margin-bottom:4px">Link alla proposta</label>'
+    + '<input id="shareLink" readonly onclick="this.select()" style="width:100%;box-sizing:border-box;border:1px solid #cfd8e6;border-radius:8px;padding:8px 9px;font-size:.76rem;color:#102a62;background:#fff"></div>'
+    + '<div style="margin-top:10px"><label style="display:block;font-size:.78rem;font-weight:700;color:#4b5d73;margin-bottom:4px">Messaggio pronto</label>'
+    + '<div id="sharePreview" style="font-size:.8rem;line-height:1.45;color:#33465c;background:#f7f9fc;border:1px solid #e3e9f1;border-radius:8px;padding:9px 10px;white-space:pre-wrap;word-break:break-word"></div></div>'
+    + '<div style="font-size:.75rem;color:#6b7a8f;line-height:1.4;margin-top:10px">Né il link né l\'immagine contengono mai nome, POD/PDR, indirizzo, email, telefono, codice fiscale o IBAN.</div>'
+    + '</div>';
+  ov.style.display = 'flex';
+  try{ document.body.style.overflow = 'hidden'; }catch(e){}
+  ov.onclick = function(e){ if(e.target === ov) condividiChiudi(); };
+  document.removeEventListener('keydown', condividiEsc);
+  document.addEventListener('keydown', condividiEsc);
+  condividiAggiorna();
+}
+/* ---------- immagine-scheda PNG (canvas, nessuna libreria) per il tasto Condividi ---------- */
+function _shImgRoundRect(c, x, y, w, h, r){
+  var rr = Math.max(0, Math.min(Number(r) || 0, w / 2, h / 2));
+  c.beginPath();
+  if(rr <= 0){ c.rect(x, y, w, h); return; }
+  c.moveTo(x + rr, y);
+  c.arcTo(x + w, y, x + w, y + h, rr);
+  c.arcTo(x + w, y + h, x, y + h, rr);
+  c.arcTo(x, y + h, x, y, rr);
+  c.arcTo(x, y, x + w, y, rr);
+  c.closePath();
+}
+function _shImgFont(size, weight){ return (weight || 400) + ' ' + size + 'px Arial, Helvetica, sans-serif'; }
+function _shImgWrap(ctx, text, font, maxW){
+  ctx.font = font;
+  var words = String(text == null ? '' : text).replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+  if(!words.length) return [];
+  var lines = [], cur = '';
+  for(var i = 0; i < words.length; i++){
+    var w = words[i], test = cur ? cur + ' ' + w : w;
+    if(ctx.measureText(test).width <= maxW){ cur = test; continue; }
+    if(cur) lines.push(cur);
+    if(ctx.measureText(w).width <= maxW){ cur = w; continue; }
+    var piece = '';
+    for(var j = 0; j < w.length; j++){
+      var ch = w[j], t2 = piece + ch;
+      if(ctx.measureText(t2).width > maxW && piece){ lines.push(piece); piece = ch; } else piece = t2;
+    }
+    cur = piece;
+  }
+  if(cur) lines.push(cur);
+  return lines;
+}
+function generaImmagineProposta(snap){
+  try{
+    var s = snap || {};
+    var W = 1080;
+    var cv = document.createElement('canvas');
+    cv.width = W; cv.height = 10;
+    var m = cv.getContext && cv.getContext('2d');
+    if(!m || typeof m.measureText !== 'function') return '';
+    var ops = [];
+    function rect(op){ ops.push(op); }
+    function text(x, y, lines, size, weight, color, lh, align){
+      if(!lines || !lines.length) return;
+      ops.push({ t:'text', x:x, y:y, lines:lines, font:_shImgFont(size, weight), color:color, lh:lh || Math.round(size * 1.25), align:align || 'left' });
+    }
+    /* intestazione navy */
+    text(72, 52, ['PagoTroppo'], 38, 800, '#ffffff', 46);
+    text(W - 72, 60, ['PROPOSTA CONDIVISA'], 22, 700, '#bcd0ff', 28, 'right');
+    if(s.rl && /^\d{4}-\d{2}-\d{2}$/.test(String(s.rl))) text(W - 72, 92, ['Condizioni rilevate il ' + dF(s.rl)], 22, 400, 'rgba(255,255,255,0.78)', 28, 'right');
+    var y = 166;
+    var gL = _shImgWrap(m, _shStr(s.g, 120) || 'Proposta', _shImgFont(66, 800), W - 144);
+    text(72, y, gL, 66, 800, '#ffffff', 80);
+    y += Math.max(1, gL.length) * 80 + 6;
+    var mat = s.m === 'luce-gas' ? 'Luce e Gas' : (s.m === 'gas' ? 'Gas' : 'Luce');
+    var subL = _shImgWrap(m, 'Proposta ' + mat + (s.cl === 'azienda' ? ' · Azienda' : ''), _shImgFont(30, 400), W - 144);
+    text(72, y, subL, 30, 400, 'rgba(255,255,255,0.88)', 38);
+    y += Math.max(1, subL.length) * 38 + 8;
+    var badge = [];
+    if(s.sr) badge.push('Solo addebito diretto (RID)');
+    if(s.vn && _shNum(s.vn.m)) badge.push('Prezzo fisso ' + Math.round(_shNum(s.vn.m)) + ' mesi');
+    if(badge.length){ text(72, y, [badge.join(' · ')], 26, 700, '#ffe0a8', 32); y += 38; }
+    var headH = y + 34;
+    var cardTop = headH - 36;
+    /* corpo card */
+    var x = 104, innerW = W - 208, pad = 54;
+    y = cardTop + 56;
+    if(s.val && /^\d{4}-\d{2}-\d{2}$/.test(String(s.val))){
+      var scaduta = false;
+      try{ scaduta = new Date(String(s.val) + 'T23:59:59') < new Date(); }catch(e){}
+      var valTxt = (scaduta ? 'Era valida fino al ' : 'Valida fino al ') + dF(String(s.val)) + (scaduta ? ' — potrebbe essere scaduta' : '');
+      var vL = _shImgWrap(m, valTxt, _shImgFont(28, 700), innerW - 40);
+      var vh = Math.max(60, vL.length * 34 + 28);
+      rect({ t:'rect', x:x, y:y, w:innerW, h:vh, r:16, fill: scaduta ? '#fdecea' : '#fff4e5', stroke: scaduta ? '#e08a7a' : '#f0b45c', lw:2 });
+      text(x + 20, y + (vh - vL.length * 34) / 2 + 2, vL, 28, 700, scaduta ? '#8a2b1e' : '#7a4a00', 34);
+      y += vh + 22;
+    }
+    text(x, y, ["Prezzo dell'offerta"], 36, 800, '#102a62', 46);
+    y += 50;
+    var groups = [['Energia', s.pe], ['Costi fissi', s.fi], ['Sconti', s.sc]];
+    var hasPrice = false;
+    for(var gi = 0; gi < groups.length; gi++){
+      var gName = groups[gi][0], rows = Array.isArray(groups[gi][1]) ? groups[gi][1] : [];
+      var clean = [];
+      for(var ri = 0; ri < rows.length && clean.length < 5; ri++){
+        if(!Array.isArray(rows[ri])) continue;
+        var vv = _shStr(rows[ri][0], 50), ll = _shStr(rows[ri][1], 120);
+        if(vv || ll) clean.push([vv, ll]);
+      }
+      if(!clean.length) continue;
+      hasPrice = true;
+      text(x, y, [gName.toUpperCase()], 22, 700, '#7a89a0', 28);
+      y += 30;
+      for(var rj = 0; rj < clean.length; rj++){
+        var valL = _shImgWrap(m, clean[rj][0], _shImgFont(32, 700), 250);
+        var labL = _shImgWrap(m, clean[rj][1], _shImgFont(26, 400), innerW - 278);
+        var rowH = Math.max(valL.length * 38, labL.length * 32) + 12;
+        text(x, y, valL, 32, 700, '#102a62', 38);
+        text(x + 270, y + 3, labL, 26, 400, '#4b5d73', 32);
+        y += rowH;
+      }
+      y += 6;
+    }
+    if(!hasPrice){
+      var srL = _shImgWrap(m, 'Prezzo su richiesta: chiedi la scheda al consulente.', _shImgFont(28, 400), innerW);
+      text(x, y, srL, 28, 400, '#4b5d73', 36); y += srL.length * 36 + 8;
+    }
+    y += 8;
+    if(s.gv){
+      var gvL = _shImgWrap(m, 'Prezzo fisso: ' + s.gv, _shImgFont(25, 700), innerW);
+      text(x, y, gvL, 25, 700, '#102a62', 33); y += gvL.length * 33 + 14;
+    }
+    if(s.fa){
+      var faL = _shImgWrap(m, s.fa, _shImgFont(24, 400), innerW);
+      text(x, y, ["Requisiti dell'offerta"], 22, 700, '#7a89a0', 28); y += 30;
+      text(x, y, faL, 24, 400, '#4b5d73', 31); y += faL.length * 31 + 16;
+    }
+    var vn = (s.vn && typeof s.vn === 'object') ? s.vn : {};
+    if(vn.p === true){
+      var penParts = [];
+      var tipi = { una_tantum:'una tantum', mese:'al mese', tabella:'a tabella', formula:'a formula', da_verificare:'da verificare' };
+      if(vn.pt) penParts.push(tipi[vn.pt] || vn.pt);
+      if(vn.note) penParts.push(vn.note);
+      if(_shNum(vn.pe)) penParts.push('importo indicato fino a €' + mil(Math.round(_shNum(vn.pe))));
+      if(vn.t) penParts.push(vn.t);
+      var penTxt = penParts.join('. ') + (penParts.length ? '.' : 'Onere di recesso anticipato previsto dalla CTE: importo da confermare con il gestore.');
+      var pL = _shImgWrap(m, penTxt, _shImgFont(23, 400), innerW - 44);
+      var ph = 18 + 32 + 8 + pL.length * 30 + 18;
+      rect({ t:'rect', x:x, y:y, w:innerW, h:ph, r:16, fill:'#fff8e6', stroke:'#f0d089', lw:2 });
+      text(x + 22, y + 16, ['Penale / oneri di recesso anticipato'], 25, 800, '#7a4a00', 32);
+      text(x + 22, y + 54, pL, 23, 400, '#5d4a24', 30);
+      y += ph + 18;
+    }
+    var rs = (s.rs && /^\s*€|^\s*fino a €/i.test(String(s.rs))) ? _shStr(s.rs, 60) : '';
+    if(rs){
+      var co = (s.co && typeof s.co === 'object') ? s.co : {};
+      var q = [];
+      if(_shNum(co.lu) > 0) q.push(mil(_shNum(co.lu)) + ' kWh/anno');
+      if(_shNum(co.ga) > 0) q.push(mil(_shNum(co.ga)) + ' Smc/anno');
+      var subSav = (q.length ? 'Stima indicativa calcolata su ' + q.join(' e ') + '. ' : 'Stima indicativa sulla parte energia, IVA inclusa. ') + 'Può variare in base ai consumi reali e alle condizioni del gestore.';
+      var sL = _shImgWrap(m, subSav, _shImgFont(23, 400), innerW - 44);
+      var rsSize = rs.length > 24 ? 44 : (rs.length > 17 ? 54 : 64);
+      var sh = 22 + 36 + Math.round(rsSize * 1.22) + 8 + sL.length * 30 + 22;
+      rect({ t:'rect', x:x, y:y, w:innerW, h:sh, r:20, fill:'#e6f7ec', stroke:'#9dd6b0', lw:2 });
+      text(x + 22, y + 18, ['Risparmio stimato'], 27, 700, '#0d7a3f', 36);
+      text(x + 22, y + 54, [rs], rsSize, 800, '#0d7a3f', Math.round(rsSize * 1.22));
+      text(x + 22, y + 54 + Math.round(rsSize * 1.22) + 6, sL, 23, 400, '#33465c', 30);
+      y += sh + 18;
+    }
+    /* footer card */
+    rect({ t:'rect', x:x, y:y + 4, w:innerW, h:2, r:0, fill:'#e3e9f1' });
+    y += 26;
+    text(x, y, ['Condizioni e link nel messaggio · pagotroppo.it'], 24, 700, '#4b5d73', 32);
+    y += 38;
+    var footL = _shImgWrap(m, "Proposta condivisa da un cliente PagoTroppo — stima indicativa basata sui consumi indicati, non è un'offerta nominativa. Verifica le condizioni aggiornate.", _shImgFont(21, 400), innerW);
+    text(x, y, footL, 21, 400, '#6b7a8f', 28);
+    y += footL.length * 28 + 26;
+    var cardBottom = y;
+    var totalH = Math.round(cardBottom + 46);
+    cv.height = totalH;
+    var ctx = cv.getContext('2d');
+    if(!ctx) return '';
+    ctx.fillStyle = '#eef2f9'; ctx.fillRect(0, 0, W, totalH);
+    ctx.fillStyle = '#102a62'; ctx.fillRect(0, 0, W, headH);
+    ctx.save();
+    try{ ctx.shadowColor = 'rgba(10,30,60,0.14)'; ctx.shadowBlur = 26; ctx.shadowOffsetY = 8; }catch(e){}
+    _shImgRoundRect(ctx, 48, cardTop, W - 96, cardBottom - cardTop, 34);
+    ctx.fillStyle = '#ffffff'; ctx.fill();
+    ctx.restore();
+    _shImgRoundRect(ctx, 48, cardTop, W - 96, cardBottom - cardTop, 34);
+    ctx.strokeStyle = '#dbe2ee'; ctx.lineWidth = 2; ctx.stroke();
+    for(var oi = 0; oi < ops.length; oi++){
+      var op = ops[oi];
+      if(op.t === 'rect'){
+        _shImgRoundRect(ctx, op.x, op.y, op.w, op.h, op.r || 0);
+        if(op.fill){ ctx.fillStyle = op.fill; ctx.fill(); }
+        if(op.stroke){ ctx.strokeStyle = op.stroke; ctx.lineWidth = op.lw || 2; ctx.stroke(); }
+      } else if(op.t === 'text'){
+        ctx.font = op.font; ctx.fillStyle = op.color; ctx.textBaseline = 'top'; ctx.textAlign = op.align || 'left';
+        for(var li = 0; li < op.lines.length; li++) ctx.fillText(op.lines[li], op.x, op.y + li * op.lh);
+      }
+    }
+    var out = (typeof cv.toDataURL === 'function') ? cv.toDataURL('image/png') : '';
+    return (typeof out === 'string' && out.indexOf('data:image/png') === 0) ? out : '';
+  }catch(e){ return ''; }
+}
+function condividiImmagineFile(){
+  try{
+    var d = window.__SHARE_IMG || '';
+    var mm = String(d).match(/^data:image\/png;base64,(.+)$/);
+    if(!mm) return null;
+    var bin = atob(mm[1]), u8 = new Uint8Array(bin.length);
+    for(var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return new File([u8], 'proposta-pagotroppo.png', { type:'image/png' });
+  }catch(e){ return null; }
+}
+function condividiScaricaImmagine(){
+  if(!window.__SHARE_IMG){
+    try{ if(typeof toast === 'function') toast('Anteprima immagine non disponibile su questo browser'); }catch(e){}
+    return false;
+  }
+  try{
+    var a = document.createElement('a');
+    a.href = window.__SHARE_IMG;
+    a.download = 'proposta-pagotroppo.png';
+    try{ a.setAttribute('download', 'proposta-pagotroppo.png'); }catch(e){}
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    if(a.click) a.click();
+    if(a.parentNode) a.parentNode.removeChild(a);
+    try{ if(typeof toast === 'function') toast('Immagine salvata'); }catch(e){}
+    return true;
+  }catch(e){ return false; }
+}
+
+function vPropostaCondivisa(){
+  showDock(false);
+  try{ const ctaF = document.getElementById('ctaFissa'); if(ctaF) ctaF.innerHTML = ''; }catch(e){}
+  const s = window.__PROPOSTA_CONDIVISA;
+  const E = x => (typeof escapeHtml === 'function' ? escapeHtml(x == null ? '' : String(x)) : String(x == null ? '' : x).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
+  const baseHref = E(propostaUrlBase());
+  if(s && s.__attesa){
+    return `<div class="anim card" style="max-width:620px;margin:0 auto">
+      <h1 class="title">Apertura della proposta condivisa…</h1>
+      <p class="sub">Recupero i dettagli del link corto. Un istante.</p>
+    </div>`;
+  }
+  if(!s || s.v !== 1 || !s.g){
+    return `<div class="anim card" style="max-width:620px;margin:0 auto">
+      <h1 class="title">Proposta condivisa non disponibile</h1>
+      <p class="sub">Il link non è valido o è incompleto. Puoi comunque vedere le offerte aggiornate sul sito.</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:14px">
+        <a class="btn btn-primary" style="width:auto;text-decoration:none;display:inline-block" href="${baseHref}">🔎 Verifica le offerte aggiornate</a>
+        <a class="btn btn-ghost" style="width:auto;text-decoration:none;display:inline-block" href="${E(typeof TEL_HREF !== 'undefined' ? TEL_HREF : 'tel:+393346395727')}">📞 Parla con il consulente</a>
+      </div>
+    </div>`;
+  }
+  const mat = s.m === 'luce-gas' ? 'Luce e Gas' : (s.m === 'gas' ? 'Gas' : 'Luce');
+  const isAz = s.cl === 'azienda';
+  const cte = Array.isArray(s.ct) ? s.ct.slice(0, 3).map(x => _shStr(x, 150)).filter(Boolean) : [];
+  const righe = (arr) => (Array.isArray(arr) ? arr.slice(0, 8) : []).map(function(x){
+    if(!Array.isArray(x)) return '';
+    const v = E(_shStr(x[0], 50)), l = E(_shStr(x[1], 120));
+    return (v || l) ? '<div><b>' + v + '</b>' + (l ? '<br>' + l : '') + '</div>' : '';
+  }).filter(Boolean).join('');
+  const col = (titolo, arr) => { const h = righe(arr); return h ? '<div><div class="pt">' + titolo + '</div><div class="voci">' + h + '</div></div>' : ''; };
+  const prezzi = col(IC_L + ' Prezzo energia', s.pe) + col('📌 Costi fissi', s.fi) + col('🏷️ Sconti', s.sc);
+  const rs = (s.rs && /^\s*€|^\s*fino a €/i.test(String(s.rs))) ? _shStr(s.rs, 60) : '';
+  const co = (s.co && typeof s.co === 'object') ? s.co : {};
+  const qCons = [];
+  if(_shNum(co.lu) > 0) qCons.push(mil(_shNum(co.lu)) + ' kWh/anno');
+  if(_shNum(co.ga) > 0) qCons.push(mil(_shNum(co.ga)) + ' Smc/anno');
+  const fa = _shStr(s.fa, 220);
+  const gv = _shStr(s.gv, 180);
+  const vn = (s.vn && typeof s.vn === 'object') ? s.vn : {};
+  const dur = Math.max(0, Math.min(240, Math.round(_shNum(vn.m))));
+  const pen = vn.p === true;
+  const penNota = _shStr(vn.t, 220), penTipo = _shStr(vn.pt, 30), penNote = _shStr(vn.note, 120);
+  const penEur = _shNum(vn.pe);
+  const valIso = /^\d{4}-\d{2}-\d{2}$/.test(String(s.val || '')) ? String(s.val) : '';
+  const rilevIso = /^\d{4}-\d{2}-\d{2}$/.test(String(s.rl || '')) ? String(s.rl) : '';
+  let scaduta = false;
+  if(valIso){ try{ scaduta = new Date(valIso + 'T23:59:59') < new Date(); }catch(e){} }
+  const tipoLab = ({ una_tantum: 'una tantum', mese: 'al mese', tabella: 'a tabella', formula: 'a formula', da_verificare: 'da verificare' })[penTipo] || penTipo;
+  const badgeVinc = dur ? '<span class="badge badge-vincolo" style="background:#fff4e0;color:#8a5a00">🔒 Prezzo fisso per ' + dur + ' mesi</span>' : (gv ? '<span class="badge badge-vincolo" style="background:#fff4e0;color:#8a5a00">🔒 Prezzo fisso</span>' : '');
+  return `<div class="anim card" style="max-width:700px;margin:0 auto">
+    <div class="alert info" style="margin-bottom:12px"><b>Proposta condivisa da un cliente PagoTroppo</b><br><span style="font-size:.84rem">Stima basata sui consumi indicati, non è un'offerta nominativa: le condizioni possono cambiare, verificale prima di aderire.</span></div>
+    <div style="display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:8px">
+      <div><h1 class="title" style="margin-bottom:2px">${E(_shStr(s.g, 120))}</h1><div style="font-size:.86rem;color:var(--muted)">Proposta ${E(mat)}${isAz ? ' · Azienda' : ''}</div></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${s.sr ? '<span class="badge badge-rid badge-nome" style="background:#fff4e0;color:#8a5a00">🔒 Solo addebito diretto (RID)</span>' : ''}${badgeVinc}</div>
+    </div>
+    ${rilevIso ? '<div class="hint" style="margin-top:8px">Condizioni rilevate il <b>' + dF(rilevIso) + '</b>.</div>' : ''}
+    ${valIso ? `<div style="margin-top:10px;background:${scaduta ? '#fdecea' : '#fff4e5'};border:1.5px solid ${scaduta ? '#e08a7a' : '#f0b45c'};border-radius:10px;padding:11px 14px;text-align:center;font-size:.9rem;font-weight:700;color:${scaduta ? '#8a2b1e' : '#7a4a00'}">⏳ ${scaduta ? 'Questa proposta era valida fino al ' : 'Valida fino al '}<b style="font-size:1.05rem">${dF(valIso)}</b>${scaduta ? ' — potrebbe essere scaduta o ritirata: verifica le offerte aggiornate.' : ''}</div>` : ''}
+    <h2 style="font-size:1.05rem;margin:18px 0 6px">💶 Prezzo dell'offerta</h2>
+    <div class="prezzario">${prezzi || '<div><b>Su richiesta</b><br>Chiedi la scheda al consulente</div>'}</div>
+    ${s.m === 'luce-gas' || s.m === 'gas' ? '<div class="hint" style="margin-top:6px">Le condizioni e i prezzi sono quelli pubblicati dal gestore e rilevati alla data indicata; l\'offerta non è nominativa.</div>' : ''}
+    ${fa ? '<div style="margin-top:10px;background:#f4f6fb;border:1px solid #cfd8e6;border-radius:10px;padding:10px 12px;font-size:.84rem"><b>Requisiti dell\'offerta:</b> ' + E(fa) + '</div>' : ''}
+    ${rs ? `<div style="margin-top:12px;background:linear-gradient(135deg,#eafaf0,#d5f0df);border:1px solid #9dd6b0;border-radius:13px;padding:15px 16px;font-size:.92rem;font-weight:800;text-align:center">⚡ Risparmio stimato: <b style="color:#0d7a3f;font-size:1.8rem;font-family:var(--font-display);display:block;line-height:1.1">${E(rs)}</b><br><span style="color:var(--muted);font-size:.8rem;font-weight:600">${qCons.length ? 'Stima indicativa calcolata su ' + E(qCons.join(' e ')) + '.' : 'Stima indicativa sulla parte energia, IVA inclusa.'} Può variare in base ai consumi reali e alle condizioni del gestore.</span></div>` : '<div class="hint" style="margin-top:10px">Il risparmio stimato non è stato incluso in questo link: chiedi a chi te l\'ha condiviso oppure verifica le offerte aggiornate.</div>'}
+    ${gv ? '<div style="margin-top:10px;background:#eef1f9;border:2px solid #102a62;border-left:7px solid #102a62;border-radius:10px;padding:10px 12px;font-size:.88rem;font-weight:700;text-align:center">🔒 <b>Prezzo fisso:</b> ' + E(gv) + '</div>' : ''}
+    ${pen ? `<details style="margin-top:10px;background:#fff8e6;border:1px solid #f0d089;border-radius:10px;padding:9px 12px"><summary style="cursor:pointer;font-size:.84rem;font-weight:800;color:#7a4a00">⚠️ Penale / oneri di recesso anticipato</summary><div style="margin-top:6px;font-size:.82rem;line-height:1.5;color:#5d4a24">${penTipo ? '<b>' + E(tipoLab) + '</b>' : ''}${penNote ? (penTipo ? ' — ' : '') + E(penNote) : ''}${penEur ? (penTipo || penNote ? '. ' : '') + 'Importo indicato fino a €' + E(mil(Math.round(penEur))) : ''}${(penTipo || penNote || penEur) ? '.' : ''}${penNota ? '<br>' + E(penNota) : ''}<br>L'importo esatto e le condizioni di uscita li conferma il gestore nella CTE.</div></details>` : ''}
+    ${cte.length ? '<div style="margin-top:14px;font-size:.65rem;line-height:1.35;color:var(--muted);text-align:center;overflow-wrap:anywhere"><b>CTE:</b> ' + cte.map(E).join(' — ') + '</div>' : ''}
+    <div style="margin-top:18px;border-top:1px solid var(--border);padding-top:14px;display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
+      <a class="btn btn-primary" style="width:auto;text-decoration:none;display:inline-block" href="${baseHref}">🔎 Verifica le offerte aggiornate</a>
+      <a class="btn btn-ghost" style="width:auto;text-decoration:none;display:inline-block" href="${E(typeof TEL_HREF !== 'undefined' ? TEL_HREF : 'tel:+393346395727')}">📞 Parla con il consulente</a>
+    </div>
+    <div class="hint" style="text-align:center;margin-top:10px">Questa pagina mostra solo la proposta condivisa: non contiene dati personali di chi l'ha inviata.</div>
+  </div>`;
+}
+
 const VIEWS = {
   home: vHome, test: vTest,
   upload: vUpload, stima: vStima, 'offerte-view': vOfferte,
@@ -13419,21 +14366,26 @@ const VIEWS = {
   'dati-mancanti': vDatiMancanti,
   prenota: vPrenota, conferma: vConferma,
   invita: vInvita, contatti: vContatti, aiuto: vAiuto, offerta: vOffertaDettaglio,
+  'proposta-condivisa': vPropostaCondivisa,
   ordine: vOrdineEntry, ordine2: vOrdine2, ordine3: vOrdine3, 'ordine-riepilogo': vOrdineRiep,
+  'ordine-bis': function(){ return vOrdineBis(); },
   privacy: vPrivacy,
   suite: vSuite
 };
 
 function render(view){
   VIEW = view;
+  if(typeof state !== 'undefined' && state && state.cliente === 'azienda'){
+    const aiP = document.getElementById('aiPanel'); if(aiP) aiP.classList.remove('aperto');
+  }
   const fn = VIEWS[view] || vHome;
   root.innerHTML = fn();
   /* nota 249: la barra «⚡ Attiva ora» sta in #ctaFissa, fuori da #root e da ogni card:
      così resta ancorata allo schermo anche se un antenato ha transform/animation. */
   const ctaF = document.getElementById('ctaFissa');
   if(ctaF) ctaF.innerHTML = (view === 'offerta' && state.__barraCta) ? state.__barraCta : '';
-  root.classList.toggle('wide', ['stima','offerte-view','upload','consumi-azienda','dati-mancanti','ordine','ordine2','ordine3','ordine-riepilogo'].includes(view));
-  root.classList.toggle('wide-ordine', ['ordine','ordine2','ordine3','ordine-riepilogo'].includes(view));
+  root.classList.toggle('wide', ['stima','offerte-view','upload','consumi-azienda','dati-mancanti','ordine','ordine-bis','ordine2','ordine3','ordine-riepilogo'].includes(view));
+  root.classList.toggle('wide-ordine', ['ordine','ordine-bis','ordine2','ordine3','ordine-riepilogo'].includes(view));
   if(view === 'upload') bindDropzone();
   /* nota 109: nella stima senza bollette i campi di consumo/prezzo sono modificabili
      dentro l'analisi: i dettagli si aprono da soli, così il cliente li vede subito. */
@@ -13641,7 +14593,23 @@ function avvisoBrowserPosta(){
 try{ avvisoBrowserPosta(); }catch(e){}
 /* Inizializzazione */
 const ripresaT0 = riprendiStato();   // sessione già salvata: riparte DIRETTO dalle offerte
-render(ripresaT0 ? 'offerte-view' : 'home');
+let __propostaT0 = null;
+try{ __propostaT0 = propostaDaUrl(); }catch(e){}
+let __propostaIdCorto = '';
+if(!__propostaT0){ try{ __propostaIdCorto = propostaIdCortoDaUrl(); }catch(e){} }
+if(__propostaT0){ window.__PROPOSTA_CONDIVISA = __propostaT0; render('proposta-condivisa'); }
+else if(__propostaIdCorto){
+  window.__PROPOSTA_CONDIVISA = { __attesa: true };
+  render('proposta-condivisa');
+  propostaCaricaCorta(__propostaIdCorto).then(function(s){
+    window.__PROPOSTA_CONDIVISA = s || { __errore: true };
+    try{ if(VIEW === 'proposta-condivisa') render('proposta-condivisa'); }catch(e){}
+  }).catch(function(){
+    window.__PROPOSTA_CONDIVISA = { __errore: true };
+    try{ if(VIEW === 'proposta-condivisa') render('proposta-condivisa'); }catch(e){}
+  });
+}
+else render(ripresaT0 ? 'offerte-view' : 'home');
 /* nota 147: ributta dentro le bollette salvate (IndexedDB) e ristampa la vista */
 try{ riprendiFile(); }catch(e){}
 /* arrivati dall'email proposta azienda (#prenota): apro direttamente la vista prenotazione */
@@ -13866,7 +14834,9 @@ function __ddmTessWorkerUrl(){
     inx.addEventListener('keydown', function(e){ if(e.key === 'Enter'){ e.preventDefault(); invia(); } });
     aggiungi('claude', primoMessaggio);
   }
-  function toggle(){ pronta(); p.classList.toggle('aperto'); if(p.classList.contains('aperto')) inx.focus(); }
+  function bloccato(){ return typeof state !== 'undefined' && state && state.cliente === 'azienda'; }
+  function chiudi(){ if(p) p.classList.remove('aperto'); }
+  function toggle(){ if(bloccato()){ chiudi(); return; } pronta(); p.classList.toggle('aperto'); if(p.classList.contains('aperto')) inx.focus(); }
   function aggiungi(who, testo){
     pronta();
     var d = document.createElement('div');
@@ -13993,14 +14963,15 @@ function __ddmTessWorkerUrl(){
   /* nota 113: niente "?" e "AI" nel wizard. Il pannello si tiene pronto
      perché lo usa la chat della scheda offerta (prima di aderire); se il cliente
      ha un dubbio può anche prenotare la call. */
-  function start(){ try{ pronta(); }catch(e){} }
+  function start(){ try{ if(!bloccato()) pronta(); }catch(e){} }
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 
   /* API per il modulo wizard v5.1 (stesso canale proxy, stesso pannello) */
   window.DDMAI = {
     chiedi: function(mod, messaggi, sys){ return aiChiedi(mod, messaggi, sys); },
     modello: function(){ pronta(); return selM.value; },
-    apri: function(){ pronta(); p.classList.add('aperto'); },
+    apri: function(){ if(bloccato()){ chiudi(); return; } pronta(); p.classList.add('aperto'); },
+    chiudi: chiudi,
     msg: aggiungi,
     msgSist: function(t){ return aggiungi('sist', t); },
     pronta: pronta
@@ -14055,8 +15026,9 @@ function set_nodo(el,t){
  if(!f){el.appendChild(document.createTextNode(t));return;}
  if(f.nodeValue!==t){f.nodeValue=t;}
 }
+function aiBloccato(){ return typeof state !== 'undefined' && state && state.cliente === 'azienda'; }
 function renderBar(){
- if(!nelWizard()){ if(bar && bar.style.display!=='none'){ bar.style.display='none'; } return; }
+ if(aiBloccato() || !nelWizard()){ if(bar && bar.style.display!=='none'){ bar.style.display='none'; } return; }
  if(!bar) prontaBar();
  var miss=mancanti(), tot=totVisibili();
  var pct=tot?Math.round(((tot-miss.length)/tot)*100):100;
@@ -14160,6 +15132,7 @@ var ultimaAz=Date.now(),aiutiPerStep={},occupatoAiuto=false;
  document.addEventListener('input',function(){ultimaAz=Date.now();},true);
 })();
 function checkIdle(forza){
+ if(aiBloccato()){ if(AI.chiudi) AI.chiudi(); return; }
  if(occupatoAiuto||!nelWizard())return;
  var miss=mancanti();if(!miss.length){aiutiPerStep={};return;}
  var dt=Date.now()-ultimaAz;
@@ -14186,7 +15159,7 @@ setInterval(function(){try{checkIdle(false);}catch(e){}},15000);
    la compilazione NON è mai automatica, tutto è sotto controllo umano.
    */
 function aiPassoPasso(){
- if(!nelWizard())return;
+ if(aiBloccato() || !nelWizard())return;
  var miss=mancanti();
  if(!miss.length){AI.apri();AI.msg('claude','Tutto compilato in questo passo: puoi andare avanti!');return;}
  if(occupatoAiuto)return;
@@ -15043,9 +16016,10 @@ function scParseVisura(testo){
       campi.push(['attivita', 'Attività', vz.attivita, false]);
       campi.push(['rapp', 'Legale rappresentante / titolare', vz.rapp, false]);
       campi.push(['rappCf', 'Suo codice fiscale', vz.rapp_cf, false]);
+      campi.push(['telefono', 'Telefono', vz.telefono, false]);
       if (!vz.piva && !vz.ragione) pref.push('Visura non riconosciuta: compila i campi a mano (bastano P.IVA e ATECO).');
       else if (!vz.ateco) pref.push('⚠ Manca il <b>codice ATECO</b>: è obbligatorio, lo trovi sulla visura o lo ricaviamo noi.');
-      else if (!vz.pec) pref.push('PEC non trovata: non è obbligatoria, la aggiungiamo noi se serve.');
+      else if (!vz.pec) pref.push('PEC non trovata: è obbligatoria, inseriscila a mano.');
     } else if (cat === 'bolletta') {
       pref.push('Bolletta acquisita: ora la leggo con il flusso normale');
     } else {
@@ -15138,7 +16112,7 @@ function scParseVisura(testo){
       state.ordine.aziendaManuale = false;
       state.ordine.azStep = 1;   /* la visura ha già compilato la ditta */
       chiudi();
-      try { render('ordine'); } catch (e) {}
+      try { render(VIEW === 'ordine-bis' ? 'ordine-bis' : 'ordine'); } catch (e) {}
       toast('Visura letta: controlla i dati della ditta e continua');
     } else if (cat === 'bolletta') {
       var cv2 = ris.prep, f2 = null;
@@ -15480,14 +16454,419 @@ else { scRiprendiDaLink().then(function (ok) { if (ok && typeof render === 'func
 .az-visura .big{font-size:2rem;line-height:1;margin-bottom:6px}
 .az-mini{background:var(--primary-100);border-radius:10px;padding:10px 12px;font-size:.85rem;margin:0 0 12px}
 </style>
+<script id="bisJs">
+/* =====================================================================
+   v8.7 — WIZARD DOCUMENTI BUSINESS (BETA)
+   Alternativa al wizard guidato: carica bollette luce/gas, visura e
+   documento del legale rappresentante; OCR/parser compilano i dati e
+   il cliente controlla/corregge, poi prosegue su fornitura, pagamento
+   e riepilogo già esistenti. Non sostituisce il wizard guidato.
+   ===================================================================== */
+function bisInit(){
+  state.ordine = state.ordine || {};
+  const o = state.ordine;
+  o.azienda = o.azienda || {};
+  o.intestatario = o.intestatario || {};
+  o.fornitura = o.fornitura || { usiGas: [] };
+  if(!Array.isArray(o.fornitura.usiGas)) o.fornitura.usiGas = [];
+  o.pay = o.pay || { modalita: 'RID' };
+  o.consenso = o.consenso || { marketing: '', attivazione: 'anticipata', accetto: false };
+  if(!o.bis || typeof o.bis !== 'object') o.bis = {};
+  if(o.bis.fase !== 'controlla') o.bis.fase = 'doc';
+  return o.bis;
+}
+function bisApri(){
+  const b = bisInit();
+  b.attivo = true;
+  go('ordine-bis');
+}
+function bisVai(fase){
+  const b = bisInit();
+  b.fase = fase === 'controlla' ? 'controlla' : 'doc';
+  render('ordine-bis');
+  window.scrollTo(0, 0);
+}
+function bisTornaGuida(){
+  const b = bisInit();
+  b.attivo = false;
+  go('ordine');
+}
+function bisSetPiva(v){ state.ordine.azienda.piva = String(v || '').replace(/[^0-9]/g, ''); }
+function bisSetSdi(v){ state.ordine.azienda.sdi = String(v || '').toUpperCase().replace(/\s+/g, ''); }
+function bisUp(campo, v){ state.ordine.azienda[campo] = String(v || '').toUpperCase(); }
+
+function bisSpaccaIndirizzo(v){
+  const s = String(v || '').replace(/\s+/g, ' ').trim();
+  const o = { indirizzo: '', civico: '', cap: '', comune: '', provincia: '' };
+  if(!s) return o;
+  let prov = '';
+  const mProv = s.match(/\(([A-Za-z]{2})\)\s*$/);
+  let base = s;
+  if(mProv){ prov = mProv[1].toUpperCase(); base = s.slice(0, mProv.index).trim().replace(/[,\s]+$/, ''); }
+  const mCap = base.match(/^(.*?)[,\s]+(\d{5})(?:\s+(.*))?$/);
+  if(mCap){
+    const via = mCap[1].trim().replace(/[,\s]+$/, '');
+    o.cap = mCap[2];
+    o.comune = (mCap[3] || '').trim().replace(/^[,\s]+|[,\s]+$/g, '');
+    const mCiv = via.match(/^(.*?)\s+(\d{1,4}(?:\/[A-Za-z]{1,2})?[A-Za-z]?)$/);
+    if(mCiv){ o.indirizzo = mCiv[1].trim(); o.civico = mCiv[2]; }
+    else o.indirizzo = via;
+    o.provincia = prov;
+    return o;
+  }
+  o.indirizzo = base || s;
+  return o;
+}
+
+function bisApplicaDatiBolletta(mat, d){
+  if(!d) return;
+  const a = state.analisi || (state.analisi = {});
+  const cur = a[mat] || (a[mat] = {});
+  if(mat === 'luce'){
+    if(d.kwh_anno || d.consumo_anno) cur.consumo_anno = d.kwh_anno || d.consumo_anno;
+    if(d.potenza) cur.potenza = d.potenza;
+    if(d.pod) cur.pod = String(d.pod).toUpperCase();
+    if(d.gestore_luce || d.gestore) cur.gestore = d.gestore_luce || d.gestore;
+  } else {
+    if(d.smc_anno || d.consumo_anno) cur.consumo_anno = d.smc_anno || d.consumo_anno;
+    if(d.pdr) cur.pdr = String(d.pdr);
+    if(d.gestore_gas || d.gestore) cur.gestore = d.gestore_gas || d.gestore;
+  }
+  cur.biz = true;
+  ['cliente', 'indirizzo', 'cap', 'comune', 'provincia'].forEach(k => { if(d[k]) cur[k] = d[k]; });
+  if(d.cf) cur.cf = String(d.cf).toUpperCase();
+  if(d.piva) cur.piva = String(d.piva).replace(/\D/g, '');
+  a.cliente = a.cliente || 'azienda';
+  a.gestori_materia = a.gestori_materia || {};
+  const gest = mat === 'luce' ? (d.gestore_luce || d.gestore) : (d.gestore_gas || d.gestore);
+  if(gest) a.gestori_materia[mat] = gest;
+
+  const o = state.ordine || (state.ordine = {});
+  const f = o.fornitura || (o.fornitura = { usiGas: [] });
+  if(!Array.isArray(f.usiGas)) f.usiGas = [];
+  if(mat === 'luce'){
+    if(d.pod) f.pod = String(d.pod).toUpperCase();
+    if(d.potenza){ f.potenza = d.potenza; f.tensione = Number(String(d.potenza).replace(',', '.')) > 6 ? 'BT Trifase (380 V)' : 'BT Monofase (220 V)'; }
+    if(d.gestore_luce || d.gestore) f.fornitoreLuce = d.gestore_luce || d.gestore;
+  } else {
+    if(d.pdr) f.pdr = String(d.pdr).replace(/\D/g, '');
+    if(d.gestore_gas || d.gestore) f.fornitoreGas = d.gestore_gas || d.gestore;
+  }
+  const sp = bisSpaccaIndirizzo(d.indirizzo);
+  if(sp.indirizzo) f.indirizzo = sp.indirizzo;
+  if(sp.civico) f.civico = sp.civico;
+  if(sp.cap) f.cap = sp.cap;
+  if(sp.comune) f.comune = sp.comune;
+  if(sp.provincia) f.provincia = sp.provincia;
+
+  const z = o.azienda || (o.azienda = {});
+  if(!z.ragione && d.cliente) z.ragione = d.cliente;
+  if(!z.piva && d.piva) z.piva = String(d.piva).replace(/\D/g, '');
+  if(!z.cf && d.cf) z.cf = String(d.cf).toUpperCase();
+  o.intestatario = o.intestatario || {};
+  o.pay = o.pay || { modalita: 'RID' };
+  o.consenso = o.consenso || { marketing: '', attivazione: 'anticipata', accetto: false };
+}
+
+async function bisCaricaBolletta(input, materia){
+  const files = Array.prototype.slice.call((input && input.files) || []);
+  if(!files.length) return;
+  const stato = document.getElementById('bisStatoBol');
+  state.files = state.files || {};
+  state.files[materia] = state.files[materia] || [];
+  let letti = 0;
+  for(const f of files){
+    if(stato) stato.textContent = 'Leggo ' + f.name + '…';
+    try{
+      let d = null;
+      if(/\.pdf$/i.test(f.name || '') || f.type === 'application/pdf') d = await analizzaBollettaBrowser(f, function(t){ if(stato) stato.textContent = t || ('Leggo ' + f.name + '…'); });
+      else if(f.type && f.type.indexOf('image/') === 0) d = await analizzaImgBrowser(f, { ocr: true, onProg: function(t){ if(stato) stato.textContent = t || ('Leggo ' + f.name + '…'); } });
+      else d = await analizzaBollettaBrowser(f);
+      if(!d){ if(stato) stato.textContent = 'File non letto: ' + f.name; continue; }
+      if(d.__dual && d.__dual.length === 2){
+        bisApplicaDatiBolletta('luce', d.__dual[0]);
+        bisApplicaDatiBolletta('gas', d.__dual[1]);
+      } else {
+        bisApplicaDatiBolletta(materia, d);
+      }
+      if(state.files[materia].indexOf(f) < 0) state.files[materia].push(f);
+      window.__BOL_FILES = window.__BOL_FILES || {};
+      if(!window.__BOL_FILES[materia]) window.__BOL_FILES[materia] = f;
+      letti++;
+    } catch(e){
+      if(stato) stato.textContent = 'Lettura non riuscita: ' + f.name;
+    }
+  }
+  try{ if(typeof salvaStato === 'function') salvaStato(); }catch(e){}
+  if(typeof toast === 'function') toast(letti ? 'Bollette lette: controlla i dati riconosciuti' : 'Non sono riuscito a leggere la bolletta: riprova o compila a mano');
+  render('ordine-bis');
+}
+
+function bisRiassunto(mat){
+  const d = (state.analisi && state.analisi[mat]) || null;
+  if(!d) return 'Nessuna bolletta letta.';
+  const pezzi = [];
+  if(mat === 'luce'){
+    if(d.pod) pezzi.push('POD ' + d.pod);
+    if(d.potenza) pezzi.push(d.potenza + ' kW');
+    if(d.consumo_anno) pezzi.push(d.consumo_anno + ' kWh/anno');
+    if(d.gestore) pezzi.push('fornitore ' + d.gestore);
+  } else {
+    if(d.pdr) pezzi.push('PDR ' + d.pdr);
+    if(d.consumo_anno) pezzi.push(d.consumo_anno + ' Smc/anno');
+    if(d.gestore) pezzi.push('fornitore ' + d.gestore);
+  }
+  if(d.indirizzo) pezzi.push(d.indirizzo);
+  return pezzi.length ? pezzi.join(' · ') : 'Bolletta presente, dati da controllare.';
+}
+
+function bisControlla(){
+  const b = bisInit();
+  b.fase = 'controlla';
+  b.attivo = true;
+  render('ordine-bis');
+  window.scrollTo(0, 0);
+}
+
+function bisErrore(m){
+  const e = document.getElementById('bisErr');
+  if(e) e.innerHTML = '<div class="alert error">' + m + '</div>';
+  try{ window.scrollTo(0, 0); }catch(_){}
+  return false;
+}
+
+function bisProssimo(){
+  const b = bisInit();
+  const z = state.ordine.azienda || {};
+  const piva = String(z.piva || '').replace(/\D/g, '');
+  if(!z.ragione || !z.ragione.trim()) return bisErrore('Manca la ragione sociale: torna ai documenti o compilala qui.');
+  if(piva.length !== 11) return bisErrore('La partita IVA deve avere 11 cifre: ricontrollala.');
+  const at = String(z.ateco || '').trim();
+  if(azPdaEstBiz()){
+    if(!at) return bisErrore('Il codice ATECO è obbligatorio per la PDA business EstEnergy/Hera: inseriscilo.');
+    if(!/^\d{2}\.\d{2}\.\d{1,2}$/.test(at)) return bisErrore('ATECO non valido: formato 00.00.0 (es. 47.11.1).');
+  } else if(at && !/^\d{2}\.\d{2}\.\d{1,2}$/.test(at)){
+    return bisErrore('ATECO non valido: formato 00.00.0 (es. 47.11.1) oppure lascialo vuoto.');
+  }
+  if(!z.sede || !z.sede.trim()) return bisErrore('Manca l\'indirizzo della sede legale.');
+  if(!z.comune || !z.comune.trim()) return bisErrore('Manca il comune della sede legale.');
+  if(!z.rapp || !z.rapp.trim()) return bisErrore('Manca il nome del legale rappresentante.');
+  if(z.rappCf && typeof cfValido === 'function' && !cfValido(String(z.rappCf).toUpperCase())) return bisErrore('Il codice fiscale del legale rappresentante non sembra valido.');
+  if(!z.telefono || !/^\+?[\d\s\-]{8,16}$/.test(String(z.telefono).trim())) return bisErrore('Serve un cellulare di riferimento valido (8-16 cifre).');
+  if(!z.email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(z.email).trim())) return bisErrore('Manca o non è valida l\'email: lì arriva la check list.');
+  if(!z.pec || !String(z.pec).trim()) return bisErrore('La PEC è obbligatoria: inseriscila.');
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(z.pec).trim())) return bisErrore('La PEC non sembra valida.');
+  const sdi = String(z.sdi || '').trim().toUpperCase();
+  if(sdi && !/^[A-Z0-9]{7}$/.test(sdi)) return bisErrore('Il codice SDI deve avere 7 caratteri alfanumerici (es. M5UXCR1) oppure lascialo vuoto: la fattura va alla PEC.');
+  const de = docAzErrore();
+  if(de) return bisErrore(de + ' Torna a «Documenti» per completare il documento.');
+  z.piva = piva;
+  z.cf = z.cf ? String(z.cf).toUpperCase() : piva;
+  z.sdi = sdi;
+  if(!z.referente) z.referente = z.rapp;
+  b.attivo = true;
+  b.fase = 'controlla';
+  go('ordine2');
+  return true;
+}
+
+function vOrdineBis(){
+  showDock(true);
+  markNav('ordine');
+  const b = bisInit();
+  if(b.fase === 'controlla') return bisVistaControlla();
+  const o = state.ordine, z = o.azienda || {};
+  const luce = (state.analisi && state.analisi.luce) || null;
+  const gas = (state.analisi && state.analisi.gas) || null;
+  const visLetta = !!(z.ragione || z.piva || z.ateco || z.pec || z.sede);
+  const visTxt = visLetta ? [
+    z.ragione || '',
+    z.piva ? 'P.IVA ' + z.piva : '',
+    z.ateco ? 'ATECO ' + z.ateco : '',
+    z.pec ? 'PEC ' + z.pec : '',
+    [z.sede, z.cap, z.comune, z.provincia].filter(Boolean).join(' ')
+  ].filter(Boolean).join(' · ') : '';
+  return `
+  <div class="anim card">
+    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:-4px 0 8px">
+      <button class="btn-link" onclick="go('offerte-view')">← tutte le offerte</button>
+      <button class="btn-link" onclick="bisTornaGuida()">Usa il wizard guidato</button>
+    </div>
+    <h1 class="title" style="margin-bottom:4px">Compila dai documenti <span style="font-size:.68rem;vertical-align:middle;background:var(--primary-100);color:var(--primary);border-radius:99px;padding:3px 8px;font-weight:800">BETA</span></h1>
+    <p class="sub">Alternativa al wizard guidato: carica bollette, visura e documento. Con OCR e parser riconosciamo i dati e ti chiediamo solo di controllarli e completare PEC, SDI, IBAN e contatti.</p>
+
+    <div class="az-visura" style="text-align:left;padding:14px;border-style:solid;background:#f4f6fb">
+      <div style="font-weight:800;margin-bottom:8px">1 · Bollette luce e gas</div>
+      <div class="field"><label class="fl" for="bis_bol_luce">Bolletta LUCE (foto o PDF)</label>
+        <input id="bis_bol_luce" type="file" accept="image/*,.pdf" multiple onchange="bisCaricaBolletta(this,'luce')">
+        <div class="hint">${luce ? '✓ ' + ordEsc(bisRiassunto('luce')) : 'Carica la bolletta luce: leggiamo POD, potenza, consumi, fornitore e indirizzo di fornitura.'}</div>
+      </div>
+      <div class="field" style="margin-top:10px"><label class="fl" for="bis_bol_gas">Bolletta GAS (foto o PDF)</label>
+        <input id="bis_bol_gas" type="file" accept="image/*,.pdf" multiple onchange="bisCaricaBolletta(this,'gas')">
+        <div class="hint">${gas ? '✓ ' + ordEsc(bisRiassunto('gas')) : 'Carica la bolletta gas: leggiamo PDR, consumi, fornitore e indirizzo di fornitura.'}</div>
+      </div>
+      <div class="hint" id="bisStatoBol"></div>
+    </div>
+
+    <div class="az-visura" style="text-align:left;padding:14px;border-style:solid;background:#f4f6fb;margin-top:10px">
+      <div style="font-weight:800;margin-bottom:8px">2 · Visura camerale</div>
+      <div class="hint" style="margin-bottom:8px">Leggiamo ragione sociale, P.IVA, CF, PEC, sede legale, ATECO e legale rappresentante.</div>
+      <button type="button" class="btn btn-primary" style="width:100%" onclick="SCANNER.apri('visura')">${scLabel(' la visura', 'Carica la visura (foto/PDF)')}</button>
+      <div class="hint" style="margin-top:8px">${visLetta ? '✓ ' + ordEsc(visTxt) : 'Nessuna visura letta: caricala per compilare automaticamente i dati della ditta.'}</div>
+    </div>
+
+    <div class="az-visura" style="text-align:left;padding:14px;border-style:solid;background:#f4f6fb;margin-top:10px">
+      <div style="font-weight:800;margin-bottom:8px">3 · Documento del legale rappresentante</div>
+      <div class="hint" style="margin-bottom:8px">Carica foto o PDF di fronte e retro: leggiamo tipo, numero, ente, data e il codice fiscale del legale rappresentante. La copia viene allegata alla pratica.</div>
+      ${docAzBlocco()}
+    </div>
+
+    <div id="bisErr"></div>
+    <div class="az-actions">
+      <button class="btn btn-primary" onclick="bisControlla()">Riconosci e controlla i dati</button>
+    </div>
+    <button class="btn btn-ghost" style="margin-top:10px;width:100%" onclick="bisTornaGuida()">← Usa il wizard guidato</button>
+  </div>`;
+}
+
+function bisVistaControlla(){
+  const o = state.ordine, z = o.azienda || {}, f = o.fornitura || {};
+  azSyncReferente(z);
+  const atecoObbl = azPdaEstBiz();
+  return `
+  <div class="anim card">
+    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:-4px 0 8px">
+      <button class="btn-link" onclick="bisVai('doc')">← Documenti</button>
+      <button class="btn-link" onclick="bisTornaGuida()">Usa il wizard guidato</button>
+    </div>
+    <h1 class="title" style="margin-bottom:4px">Controlla i dati riconosciuti</h1>
+    <p class="sub">Dati letti da bollette, visura e documento. Correggi quello che non torna, completa PEC, SDI e contatti, poi continua.</p>
+
+    <div class="az-q" style="font-size:1.05rem;margin-top:10px">Ditta</div>
+    <div class="field"><label class="fl" for="bis_ragione">Ragione sociale *</label>
+      <input id="bis_ragione" value="${ordEsc(z.ragione || '')}" oninput="state.ordine.azienda.ragione=this.value"></div>
+    <div class="field-row">
+      <div class="field"><label class="fl" for="bis_piva">Partita IVA (11 cifre) *</label>
+        <input id="bis_piva" inputmode="numeric" value="${ordEsc(z.piva || '')}" oninput="bisSetPiva(this.value)"></div>
+      <div class="field"><label class="fl" for="bis_cf">Codice fiscale azienda</label>
+        <input id="bis_cf" value="${ordEsc(z.cf || '')}" placeholder="Se coincide con la P.IVA lascia vuoto" oninput="bisUp('cf',this.value)"></div>
+    </div>
+    <div class="field"><label class="fl" for="bis_ateco">Codice ATECO${atecoObbl ? ' *' : ' (facoltativo per le agevolazioni)'}</label>
+      <input id="bis_ateco" value="${ordEsc(z.ateco || '')}" placeholder="Es. 47.11.1" oninput="state.ordine.azienda.ateco=this.value">
+      <div class="hint">${atecoObbl ? 'Obbligatorio per la PDA business EstEnergy/Hera: lo trovi sulla visura.' : 'Serve solo alla pre-verifica di IVA 10% e accise gas; se non lo sai, lascialo vuoto.'}</div></div>
+
+    <div class="az-q" style="font-size:1.05rem;margin-top:12px">Sede legale</div>
+    <div class="field"><label class="fl" for="bis_sede">Indirizzo sede legale *</label>
+      <input id="bis_sede" value="${ordEsc(z.sede || '')}" placeholder="Es. Via Roma 12" oninput="state.ordine.azienda.sede=this.value"></div>
+    <div class="field-row">
+      <div class="field"><label class="fl" for="bis_cap">CAP</label>
+        <input id="bis_cap" inputmode="numeric" value="${ordEsc(z.cap || '')}" oninput="state.ordine.azienda.cap=this.value"></div>
+      <div class="field"><label class="fl" for="bis_comune">Comune *</label>
+        <input id="bis_comune" value="${ordEsc(z.comune || '')}" oninput="state.ordine.azienda.comune=this.value"></div>
+      <div class="field"><label class="fl" for="bis_prov">Prov.</label>
+        <input id="bis_prov" value="${ordEsc(z.provincia || '')}" placeholder="VI" oninput="bisUp('provincia',this.value)"></div>
+    </div>
+
+    <div class="az-q" style="font-size:1.05rem;margin-top:12px">Legale rappresentante e referente</div>
+    <div class="field-row">
+      <div class="field"><label class="fl" for="bis_rapp">Legale rappresentante *</label>
+        <input id="bis_rapp" value="${ordEsc(z.rapp || '')}" placeholder="Mario Rossi" oninput="azSetRapp(this.value)"></div>
+      <div class="field"><label class="fl" for="bis_rappcf">Suo codice fiscale</label>
+        <input id="bis_rappcf" value="${ordEsc(z.rappCf || '')}" placeholder="RSSMRA80A01H501U" oninput="bisUp('rappCf',this.value)"></div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label class="fl" for="az_referente">Referente</label>
+        <input id="az_referente" value="${ordEsc(z.referente || '')}" placeholder="Nome e cognome" oninput="azSetReferente(this.value)"></div>
+      <div class="field"><label class="fl" for="bis_tel">Cellulare di riferimento *</label>
+        <input id="bis_tel" type="tel" value="${ordEsc(z.telefono || '')}" placeholder="Es. 333 1234567" oninput="state.ordine.azienda.telefono=this.value"></div>
+    </div>
+    <div class="hint">Il referente è precompilato con il nome del legale rappresentante: se è un'altra persona, puoi modificarlo.</div>
+    <div class="field"><label class="fl" for="bis_email">Email (check list e contratto) *</label>
+      <input id="bis_email" type="email" value="${ordEsc(z.email || '')}" placeholder="nome@azienda.it" oninput="state.ordine.azienda.email=this.value.trim()"></div>
+    <div class="field-row">
+      <div class="field"><label class="fl" for="bis_pec">PEC *</label>
+        <input id="bis_pec" value="${ordEsc(z.pec || '')}" placeholder="nome@pec.dominio.it" oninput="state.ordine.azienda.pec=this.value.trim()"></div>
+      <div class="field"><label class="fl" for="bis_sdi">Codice SDI (fatturazione elettronica)</label>
+        <input id="bis_sdi" value="${ordEsc(z.sdi || '')}" placeholder="Es. M5UXCR1" maxlength="7" oninput="bisSetSdi(this.value)"></div>
+    </div>
+    <div class="hint">La PEC è obbligatoria: serve al fornitore per le comunicazioni ufficiali del contratto. Il codice SDI è facoltativo: 7 caratteri alfanumerici; se non lo hai, la fattura elettronica arriva via PEC.</div>
+
+    <div class="az-mini" style="margin-top:12px"><b>Riconosciuto dalle bollette:</b><br>Luce: ${ordEsc(bisRiassunto('luce'))}<br>Gas: ${ordEsc(bisRiassunto('gas'))}</div>
+    <div id="bisErr"></div>
+    <div class="az-actions">
+      <button class="btn btn-primary" onclick="bisProssimo()">Conferma e vai a fornitura</button>
+    </div>
+    <button class="btn btn-ghost" style="margin-top:10px;width:100%" onclick="bisVai('doc')">← Torna ai documenti</button>
+    <button class="btn btn-ghost" style="margin-top:10px;width:100%" onclick="bisTornaGuida()">Usa il wizard guidato</button>
+  </div>`;
+}
+</script>
+<script id="ATECO_AGEVOL_2026">
+/* Tabella ATECO Sorgenia 2026 (File_Ateco_2026.xlsx) per la pre-verifica delle
+   agevolazioni: IVA 10% luce/gas, accise gas uso non domestico/altri impieghi/
+   autotrazione ed esclusione accise. I valori sono riportati come nel file
+   fornito da Sorgenia: sono un supporto alla verifica in ufficio, non una
+   dichiarazione automatica di diritto all'agevolazione. */
+var ATECO_AGEVOL = (function(){
+  var IVA_EE = ["", "trascodifica 1", "trascodifica 2", "trascodifica 3", "trascodifica 4", "no", "trascodifica 5 - solo consorzi di bonifica", "iva 10% se c'è requisito domestico e residenziale", "da verificare sottocategoria", "iva al 10% solo uso domestico", "trascodifica3", "no (da verificare se condominio)", "iva 10% solo su parti comuni edifici in condomini totalmente residenziali"];
+  var IVA_GAS = ["", "trascodifica 1", "trascodifica 2", "trascodifica 3", "trascodifica 4", "da verificare sottocategoria", "trascodifica 6", "no", "trascodifica 5", "trascodifica3"];
+  var ACCISE = ["", "USO NON DOMESTICO - trascodifica 1", "USO NON DOMESTICO - trascodifica 1 (gli uffici posti fuori dagli stabilimenti non sono agevolabili)", "USO NON DOMESTICO - trascodifica 12 (gli uffici posti fuori dagli stabilimenti non sono agevolabili)", "USO NON DOMESTICO - trascodifica 12 (lgli uffici posti fuori dagli stabilimenti non sono agevolabili)", "USO NON DOMESTICO - trascodifica 9 (gli uffici posti fuori dagli stabilimenti non sono agevolabili)", "USO NON DOMESTICO - trascodifica 3 (gli uffici posti fuori dagli stabilimenti non sono agevolabili)", "NO", "USO NON DOMESTICO - trascodifica 12 O 3 (le sedi degli uffici non sono agevolabili)", "USO NON DOMESTICO - trascodifica 2 (gli uffici posti fuori dagli stabilimenti non sono agevolabili)", "USO NON DOMESTICO - trascodifica 1 o 12 (gli uffici posti fuori dagli stabilimenti non sono agevolabili)", "USO NON DOMESTICO - trascodifica 5 (gli uffici posti fuori dagli stabilimenti non sono agevolabili)", "USO NON DOMESTICO - trascodifica 1 o 12(gli uffici posti fuori dagli stabilimenti non sono agevolabili)", "no", "USO NON DOMESTICO - trascodifica 12-  NO AGEVOLAZIONE SE STUDI PROFESSIONALI", "USO NON DOMESTICO - trascodifica 12-  NO AGEVOLAZIONE SE STUDI PROFESSIONALI O UFFICI", "USO NON DOMESTICO - trascodifica 12 - NO AGEVOLAZIONE SE STUDI PROFESSIONALI O UFFICI", "USO NON DOMESTICO - trascodifica 12 - NO AGEVOLAZIONE SE UFFICI", "USO NON DOMESTICO SE AMBULATORIO SE POLIAMBULATORIO - trascodifica 1 - NO AGEVOLAZIONE SE STUDIO PROFESSIONALE", "USO NON DOMESTICO -trascodifica 12- NO AGEVOLAZIONE SE UFFICI", "USO NON DOMESTICO -trascodifica 4- NO AGEVOLAZIONE SE UFFICI", "USO NON DOMESTICO -trascodifica 1 - NO AGEVOLAZIONE SE UFFICI", "USO NON DOMESTICO - trascodifica 12 -NO AGEVOLAZIONE SE UFFICI", "USO NON DOMESTICO", "USO NON DOMESTICO - trascodifica 7", "USO NON DOMESTICO SE AMBULATORI POLIAMBULATORI - trascodifica 7 - NO AGEVOLAZIONE SE STUDIO PROFESSIONALE", "USO NON DOMESTICO - trascodifica 12", "USO NON DOMESTICO SE AMBULATORI POLIAMBULATORI - trascodifica 7 -NO AGEVOLAZIONE SE STUDIO PROFESSIONALE", "USO NON DOMESTICO - trascodifica 8 - NO AGEVOLAZIONE SE UFFICI", "USO NON DOMESTICO - NO AGEVOLAZIONE SE UFFICI", "USO NON DOMESTICO - trascodifica 5 - NO AGEVOLAZIONE SE UFFICI", "USO NON DOMESTICO  - NO AGEVOLAZIONE SE UFFICI", "USO NON DOMESTICO - trascodifica 6 - NO AGEVOLAZIONE SE UFFICI", "USO NON DOMESTICO - trascodifica 5 -NO AGEVOLAZIONE SE UFFICI", "USO NON DOMESTICO - trascodifica 1 -NO AGEVOLAZIONE SE UFFICI", "USO NON DOMESTICO - trascodifica 11 - NO AGEVOLAZIONE SE UFFICI", "USO NON DOMESTICO - trascodifica 10 -NO AGEVOLAZIONE SE UFFICI"];
+  var ESCL = ["", "presentare istanza di esclusione con documentazione"];
+  var COMBI = [[0,0,0,0],[1,1,1,0],[2,2,2,0],[3,3,2,0],[4,4,2,0],[3,3,2,1],[5,5,2,0],[5,6,2,0],[5,7,2,0],[5,8,2,0],[6,7,2,0],[5,7,0,0],[5,7,3,0],[5,7,4,0],[5,7,5,0],[5,7,6,0],[7,7,7,0],[1,1,6,0],[5,7,8,0],[5,7,9,0],[1,1,9,0],[0,7,0,0],[4,4,10,0],[5,7,10,0],[5,7,11,0],[8,5,3,0],[4,4,12,0],[5,7,13,0],[5,7,14,0],[5,7,7,0],[5,7,15,0],[5,7,16,0],[5,7,17,0],[5,7,18,0],[5,7,19,0],[5,7,20,0],[5,7,21,0],[9,7,13,0],[9,7,22,0],[5,7,22,0],[5,7,23,0],[5,7,24,0],[5,7,25,0],[5,7,26,0],[5,7,27,0],[7,7,28,0],[7,7,17,0],[5,7,29,0],[5,7,30,0],[5,7,31,0],[5,7,32,0],[5,7,33,0],[7,7,26,0],[8,5,34,0],[5,7,34,0],[3,9,34,0],[10,9,34,0],[5,7,35,0],[5,7,36,0],[11,7,22,0],[12,7,13,0],[0,7,13,0]];
+  var MAPPA = {"A":0,"1":1,"01.1":1,"01.11":1,"01.11.0":1,"01.11.00":1,"01.12":1,"01.12.0":1,"01.12.00":1,"01.13":1,"01.13.1":1,"01.13.11":1,"01.13.12":1,"01.13.13":1,"01.13.2":1,"01.13.20":1,"01.13.3":1,"01.13.30":1,"01.14":1,"01.14.0":1,"01.14.00":1,"01.15":1,"01.15.0":1,"01.15.00":1,"01.16":1,"01.16.0":1,"01.16.00":1,"01.19":1,"01.19.1":1,"01.19.11":1,"01.19.12":1,"01.19.13":1,"01.19.9":1,"01.19.90":1,"01.2":1,"01.21":1,"01.21.0":1,"01.21.00":1,"01.22":1,"01.22.0":1,"01.22.00":1,"01.23":1,"01.23.0":1,"01.23.00":1,"01.24":1,"01.24.0":1,"01.24.00":1,"01.25":1,"01.25.0":1,"01.25.00":1,"01.26":1,"01.26.0":1,"01.26.00":1,"01.27":1,"01.27.0":1,"01.27.00":1,"01.28":1,"01.28.0":1,"01.28.00":1,"01.29":1,"01.29.0":1,"01.29.00":1,"01.3":1,"01.30":1,"01.30.0":1,"01.30.00":1,"01.4":1,"01.41":1,"01.41.0":1,"01.41.00":1,"01.42":1,"01.42.0":1,"01.42.00":1,"01.43":1,"01.43.0":1,"01.43.00":1,"01.44":1,"01.44.0":1,"01.44.00":1,"01.45":1,"01.45.0":1,"01.45.00":1,"01.46":1,"01.46.0":1,"01.46.00":1,"01.47":1,"01.47.0":1,"01.47.00":1,"01.48":1,"01.48.1":1,"01.48.10":1,"01.48.2":1,"01.48.20":1,"01.48.3":1,"01.48.30":1,"01.48.4":1,"01.48.40":1,"01.48.9":1,"01.48.91":1,"01.48.99":1,"01.5":1,"01.50":1,"01.50.0":1,"01.50.00":1,"01.6":1,"01.61":1,"01.61.1":1,"01.61.10":1,"01.61.9":1,"01.61.91":1,"01.61.99":1,"01.62":1,"01.62.0":1,"01.62.01":1,"01.62.09":1,"01.63":1,"01.63.1":1,"01.63.10":1,"01.63.2":1,"01.63.20":1,"01.7":1,"01.70":1,"01.70.0":1,"01.70.00":1,"2":1,"02.1":1,"02.10":1,"02.10.0":1,"02.10.00":1,"02.2":1,"02.20":1,"02.20.0":1,"02.20.00":1,"02.3":1,"02.30":1,"02.30.0":1,"02.30.00":1,"02.4":1,"02.40":1,"02.40.0":1,"02.40.00":1,"3":1,"03.1":1,"03.11":1,"03.11.0":1,"03.11.00":1,"03.12":1,"03.12.0":1,"03.12.00":1,"03.2":1,"03.21":1,"03.21.0":1,"03.21.01":1,"03.21.09":1,"03.22":1,"03.22.0":1,"03.22.01":1,"03.22.09":1,"03.3":1,"03.30":1,"03.30.0":1,"03.30.00":1,"B":0,"5":2,"05.1":2,"05.10":2,"05.10.0":2,"05.10.00":2,"05.2":2,"05.20":2,"05.20.0":2,"05.20.00":2,"6":2,"06.1":2,"06.10":2,"06.10.0":2,"06.10.00":2,"06.2":2,"06.20":2,"06.20.0":2,"06.20.00":2,"7":2,"07.1":2,"07.10":2,"07.10.0":2,"07.10.00":2,"07.2":2,"07.21":2,"07.21.0":2,"07.21.00":2,"07.29":2,"07.29.0":2,"07.29.00":2,"8":2,"08.1":2,"08.11":2,"08.11.0":2,"08.11.00":2,"08.12":2,"08.12.0":2,"08.12.00":2,"08.9":2,"08.91":2,"08.91.0":2,"08.91.00":2,"08.92":2,"08.92.0":2,"08.92.00":2,"08.93":2,"08.93.0":2,"08.93.01":2,"08.93.02":2,"08.93.03":2,"08.99":2,"08.99.0":2,"08.99.01":2,"08.99.09":2,"9":2,"09.1":2,"09.10":2,"09.10.0":2,"09.10.00":2,"09.9":2,"09.90":2,"09.90.0":2,"09.90.00":2,"C":0,"10":3,"10.1":3,"10.11":3,"10.11.0":3,"10.11.00":3,"10.12":3,"10.12.0":3,"10.12.00":3,"10.13":3,"10.13.0":3,"10.13.00":3,"10.2":3,"10.20":3,"10.20.0":3,"10.20.01":3,"10.20.09":3,"10.3":3,"10.31":3,"10.31.0":3,"10.31.00":3,"10.32":3,"10.32.0":3,"10.32.00":3,"10.39":3,"10.39.0":3,"10.39.00":3,"10.4":3,"10.41":3,"10.41.1":3,"10.41.10":3,"10.41.2":3,"10.41.20":3,"10.41.3":3,"10.41.30":3,"10.42":3,"10.42.0":3,"10.42.00":3,"10.5":3,"10.51":3,"10.51.1":3,"10.51.10":3,"10.51.2":3,"10.51.20":3,"10.52":3,"10.52.0":3,"10.52.00":3,"10.6":3,"10.61":3,"10.61.1":3,"10.61.11":3,"10.61.19":3,"10.61.2":3,"10.61.20":3,"10.61.9":3,"10.61.90":3,"10.62":3,"10.62.0":3,"10.62.00":3,"10.7":3,"10.71":3,"10.71.1":3,"10.71.10":3,"10.71.2":3,"10.71.20":3,"10.72":3,"10.72.0":3,"10.72.00":3,"10.73":3,"10.73.0":3,"10.73.01":3,"10.73.02":3,"10.8":3,"10.81":3,"10.81.0":3,"10.81.00":3,"10.82":3,"10.82.0":3,"10.82.00":3,"10.83":3,"10.83.0":3,"10.83.01":3,"10.83.02":3,"10.84":3,"10.84.0":3,"10.84.00":3,"10.85":3,"10.85.0":3,"10.85.01":3,"10.85.02":3,"10.85.03":3,"10.85.04":3,"10.85.05":3,"10.85.09":3,"10.86":3,"10.86.0":3,"10.86.00":3,"10.89":3,"10.89.0":3,"10.89.01":3,"10.89.09":3,"10.9":3,"10.91":3,"10.91.0":3,"10.91.00":3,"10.92":3,"10.92.0":3,"10.92.00":3,"11":3,"11.0":3,"11.01":3,"11.01.0":3,"11.01.00":3,"11.02":3,"11.02.1":3,"11.02.10":3,"11.02.2":3,"11.02.20":3,"11.03":3,"11.03.0":3,"11.03.00":3,"11.04":3,"11.04.0":3,"11.04.00":3,"11.05":3,"11.05.0":3,"11.05.00":3,"11.06":3,"11.06.0":3,"11.06.00":3,"11.07":3,"11.07.0":3,"11.07.01":3,"11.07.02":3,"12":3,"12.0":3,"12.00":3,"12.00.0":3,"12.00.00":3,"13":3,"13.1":3,"13.10":3,"13.10.0":3,"13.10.00":3,"13.2":3,"13.20":3,"13.20.0":3,"13.20.00":3,"13.3":3,"13.30":3,"13.30.0":3,"13.30.00":3,"13.9":3,"13.91":3,"13.91.0":3,"13.91.00":3,"13.92":3,"13.92.1":3,"13.92.10":3,"13.92.2":3,"13.92.20":3,"13.93":3,"13.93.0":3,"13.93.00":3,"13.94":3,"13.94.0":3,"13.94.00":3,"13.95":3,"13.95.0":3,"13.95.00":3,"13.96":3,"13.96.0":3,"13.96.00":3,"13.99":3,"13.99.1":3,"13.99.10":3,"13.99.9":3,"13.99.90":3,"14":3,"14.1":3,"14.10":3,"14.10.1":3,"14.10.10":3,"14.10.2":3,"14.10.20":3,"14.2":3,"14.21":3,"14.21.1":3,"14.21.10":3,"14.21.2":3,"14.21.20":3,"14.22":3,"14.22.0":3,"14.22.00":3,"14.23":3,"14.23.0":3,"14.23.00":3,"14.24":3,"14.24.0":3,"14.24.00":3,"14.29":3,"14.29.0":3,"14.29.00":3,"15":3,"15.1":3,"15.11":3,"15.11.0":3,"15.11.00":3,"15.12":3,"15.12.0":3,"15.12.00":3,"15.2":3,"15.20":3,"15.20.1":3,"15.20.10":3,"15.20.2":3,"15.20.20":3,"16":3,"16.1":3,"16.11":3,"16.11.0":3,"16.11.00":3,"16.12":3,"16.12.0":3,"16.12.00":3,"16.2":3,"16.21":3,"16.21.0":3,"16.21.00":3,"16.22":3,"16.22.0":3,"16.22.00":3,"16.23":3,"16.23.0":3,"16.23.01":3,"16.23.09":3,"16.24":3,"16.24.0":3,"16.24.00":3,"16.25":3,"16.25.0":3,"16.25.00":3,"16.26":3,"16.26.0":3,"16.26.00":3,"16.27":3,"16.27.0":3,"16.27.00":3,"16.28":3,"16.28.1":3,"16.28.11":3,"16.28.19":3,"16.28.2":3,"16.28.20":3,"16.28.3":3,"16.28.30":3,"17":3,"17.1":3,"17.11":3,"17.11.0":3,"17.11.00":3,"17.12":3,"17.12.0":3,"17.12.00":3,"17.2":3,"17.21":3,"17.21.0":3,"17.21.00":3,"17.22":3,"17.22.0":3,"17.22.00":3,"17.23":3,"17.23.0":3,"17.23.01":3,"17.23.09":3,"17.24":3,"17.24.0":3,"17.24.00":3,"17.25":3,"17.25.0":3,"17.25.00":3,"18":4,"18.1":4,"18.11":4,"18.11.0":4,"18.11.00":4,"18.12":4,"18.12.0":4,"18.12.00":4,"18.13":4,"18.13.0":4,"18.13.00":4,"18.14":4,"18.14.0":4,"18.14.00":4,"18.2":4,"18.20":4,"18.20.0":4,"18.20.00":4,"19":3,"19.1":3,"19.10":3,"19.10.0":3,"19.10.00":3,"19.2":3,"19.20":3,"19.20.1":3,"19.20.10":3,"19.20.2":3,"19.20.20":3,"19.20.3":3,"19.20.30":3,"19.20.4":3,"19.20.40":3,"19.20.9":3,"19.20.90":3,"20":3,"20.1":3,"20.11":3,"20.11.0":3,"20.11.00":3,"20.12":3,"20.12.0":3,"20.12.00":3,"20.13":3,"20.13.0":3,"20.13.00":3,"20.14":3,"20.14.0":3,"20.14.00":3,"20.15":3,"20.15.0":3,"20.15.00":3,"20.16":3,"20.16.0":3,"20.16.00":3,"20.17":3,"20.17.0":3,"20.17.00":3,"20.2":3,"20.20":3,"20.20.0":3,"20.20.00":3,"20.3":3,"20.30":3,"20.30.0":3,"20.30.00":3,"20.4":3,"20.41":3,"20.41.1":3,"20.41.10":3,"20.41.2":3,"20.41.20":3,"20.42":3,"20.42.0":3,"20.42.00":3,"20.5":3,"20.51":3,"20.51.0":3,"20.51.00":3,"20.59":3,"20.59.1":3,"20.59.11":3,"20.59.12":3,"20.59.2":3,"20.59.20":3,"20.59.3":3,"20.59.30":3,"20.59.9":3,"20.59.91":3,"20.59.99":3,"20.6":3,"20.60":3,"20.60.0":3,"20.60.00":3,"21":3,"21.1":3,"21.10":3,"21.10.0":3,"21.10.00":3,"21.2":3,"21.20":3,"21.20.0":3,"21.20.01":3,"21.20.09":3,"22":3,"22.1":3,"22.11":3,"22.11.1":3,"22.11.10":3,"22.11.2":3,"22.11.20":3,"22.12":3,"22.12.0":3,"22.12.00":3,"22.2":3,"22.21":3,"22.21.0":3,"22.21.00":3,"22.22":3,"22.22.0":3,"22.22.00":3,"22.23":3,"22.23.0":3,"22.23.00":3,"22.24":3,"22.24.0":3,"22.24.01":3,"22.24.09":3,"22.25":3,"22.25.0":3,"22.25.00":3,"22.26":3,"22.26.1":3,"22.26.11":3,"22.26.12":3,"22.26.9":3,"22.26.91":3,"22.26.99":3,"23":3,"23.1":3,"23.11":5,"23.11.0":5,"23.11.00":5,"23.12":5,"23.12.0":5,"23.12.00":5,"23.13":5,"23.13.0":5,"23.13.00":5,"23.14":5,"23.14.0":5,"23.14.00":5,"23.15":5,"23.15.1":5,"23.15.10":5,"23.15.9":5,"23.15.90":5,"23.2":5,"23.20":5,"23.20.0":5,"23.20.00":5,"23.3":5,"23.31":5,"23.31.0":5,"23.31.00":5,"23.32":5,"23.32.0":5,"23.32.00":5,"23.4":5,"23.41":5,"23.41.0":5,"23.41.00":5,"23.42":5,"23.42.0":5,"23.42.00":5,"23.43":5,"23.43.0":5,"23.43.00":5,"23.44":5,"23.44.0":5,"23.44.00":5,"23.45":5,"23.45.0":5,"23.45.00":5,"23.5":5,"23.51":5,"23.51.0":5,"23.51.00":5,"23.52":5,"23.52.1":5,"23.52.10":5,"23.52.2":5,"23.52.20":5,"23.6":5,"23.61":5,"23.61.0":5,"23.61.01":5,"23.61.02":5,"23.61.03":5,"23.61.04":5,"23.61.09":5,"23.62":5,"23.62.0":5,"23.62.00":5,"23.63":5,"23.63.0":5,"23.63.00":5,"23.64":5,"23.64.0":5,"23.64.00":5,"23.65":5,"23.65.0":5,"23.65.01":5,"23.65.02":5,"23.66":5,"23.66.0":5,"23.66.01":5,"23.66.09":5,"23.7":5,"23.70":5,"23.70.1":5,"23.70.10":5,"23.70.2":5,"23.70.20":5,"23.70.3":5,"23.70.30":5,"23.9":5,"23.91":5,"23.91.0":5,"23.91.00":5,"23.99":5,"23.99.0":5,"23.99.00":5,"24":5,"24.1":5,"24.10":5,"24.10.0":5,"24.10.00":5,"24.2":5,"24.20":5,"24.20.1":5,"24.20.10":5,"24.20.2":5,"24.20.20":5,"24.3":5,"24.31":5,"24.31.0":5,"24.31.00":5,"24.32":5,"24.32.0":5,"24.32.00":5,"24.33":5,"24.33.0":5,"24.33.01":5,"24.33.02":5,"24.33.03":5,"24.34":5,"24.34.0":5,"24.34.00":5,"24.4":5,"24.41":5,"24.41.0":5,"24.41.00":5,"24.42":5,"24.42.0":5,"24.42.00":5,"24.43":5,"24.43.0":5,"24.43.00":5,"24.44":5,"24.44.0":5,"24.44.00":5,"24.45":5,"24.45.0":5,"24.45.00":5,"24.46":5,"24.46.0":5,"24.46.00":5,"24.5":5,"24.51":5,"24.51.0":5,"24.51.01":5,"24.51.02":5,"24.51.09":5,"24.52":5,"24.52.0":5,"24.52.00":5,"24.53":5,"24.53.0":5,"24.53.01":5,"24.53.02":5,"24.53.03":5,"24.53.09":5,"24.54":5,"24.54.0":5,"24.54.01":5,"24.54.02":5,"24.54.03":5,"24.54.09":5,"25":3,"25.1":3,"25.11":3,"25.11.0":3,"25.11.00":3,"25.12":3,"25.12.1":3,"25.12.10":3,"25.12.2":3,"25.12.20":3,"25.2":3,"25.21":3,"25.21.1":3,"25.21.10":3,"25.21.2":3,"25.21.20":3,"25.22":3,"25.22.0":3,"25.22.00":3,"25.3":3,"25.30":3,"25.30.1":3,"25.30.10":3,"25.30.2":3,"25.30.20":3,"25.4":3,"25.40":3,"25.40.0":3,"25.40.00":3,"25.5":3,"25.51":3,"25.51.0":3,"25.51.00":3,"25.52":3,"25.52.0":3,"25.52.00":3,"25.53":3,"25.53.0":3,"25.53.00":3,"25.6":3,"25.61":3,"25.61.0":3,"25.61.00":3,"25.62":3,"25.62.0":3,"25.62.00":3,"25.63":3,"25.63.1":3,"25.63.11":3,"25.63.12":3,"25.63.2":3,"25.63.20":3,"25.9":3,"25.91":3,"25.91.0":3,"25.91.00":3,"25.92":3,"25.92.0":3,"25.92.00":3,"25.93":3,"25.93.1":3,"25.93.10":3,"25.93.2":3,"25.93.20":3,"25.93.3":3,"25.93.30":3,"25.94":3,"25.94.0":3,"25.94.00":3,"25.99":3,"25.99.1":3,"25.99.10":3,"25.99.2":3,"25.99.20":3,"25.99.9":3,"25.99.90":3,"26":3,"26.1":3,"26.11":3,"26.11.0":3,"26.11.00":3,"26.12":3,"26.12.0":3,"26.12.00":3,"26.2":3,"26.20":3,"26.20.0":3,"26.20.00":3,"26.3":3,"26.30":3,"26.30.0":3,"26.30.01":3,"26.30.09":3,"26.4":3,"26.40":3,"26.40.0":3,"26.40.01":3,"26.40.09":3,"26.5":3,"26.51":3,"26.51.1":3,"26.51.10":3,"26.51.2":3,"26.51.21":3,"26.51.29":3,"26.52":3,"26.52.0":3,"26.52.00":3,"26.6":3,"26.60":3,"26.60.0":3,"26.60.01":3,"26.60.02":3,"26.7":3,"26.70":3,"26.70.1":3,"26.70.11":3,"26.70.12":3,"26.70.2":3,"26.70.20":3,"26.70.3":3,"26.70.30":3,"27":3,"27.1":3,"27.11":3,"27.11.0":3,"27.11.00":3,"27.12":3,"27.12.0":3,"27.12.00":3,"27.2":3,"27.20":3,"27.20.0":3,"27.20.00":3,"27.3":3,"27.31":3,"27.31.0":3,"27.31.00":3,"27.32":3,"27.32.0":3,"27.32.00":3,"27.33":3,"27.33.0":3,"27.33.00":3,"27.4":3,"27.40":3,"27.40.0":3,"27.40.01":3,"27.40.02":3,"27.40.09":3,"27.5":3,"27.51":3,"27.51.0":3,"27.51.00":3,"27.52":3,"27.52.0":3,"27.52.00":3,"27.9":3,"27.90":3,"27.90.0":3,"27.90.01":3,"27.90.02":3,"27.90.03":3,"27.90.04":3,"27.90.09":3,"28":3,"28.1":3,"28.11":3,"28.11.1":3,"28.11.10":3,"28.11.2":3,"28.11.20":3,"28.12":3,"28.12.0":3,"28.12.00":3,"28.13":3,"28.13.0":3,"28.13.00":3,"28.14":3,"28.14.0":3,"28.14.00":3,"28.15":3,"28.15.0":3,"28.15.00":3,"28.2":3,"28.21":3,"28.21.1":3,"28.21.10":3,"28.21.2":3,"28.21.20":3,"28.22":3,"28.22.0":3,"28.22.01":3,"28.22.09":3,"28.23":3,"28.23.0":3,"28.23.00":3,"28.24":3,"28.24.0":3,"28.24.00":3,"28.25":3,"28.25.0":3,"28.25.00":3,"28.29":3,"28.29.1":3,"28.29.10":3,"28.29.2":3,"28.29.20":3,"28.29.3":3,"28.29.30":3,"28.29.4":3,"28.29.41":3,"28.29.49":3,"28.29.9":3,"28.29.91":3,"28.29.92":3,"28.29.99":3,"28.3":3,"28.30":3,"28.30.1":3,"28.30.10":3,"28.30.9":3,"28.30.91":3,"28.30.99":3,"28.4":3,"28.41":3,"28.41.0":3,"28.41.00":3,"28.42":3,"28.42.0":3,"28.42.00":3,"28.9":3,"28.91":3,"28.91.0":3,"28.91.00":3,"28.92":3,"28.92.0":3,"28.92.00":3,"28.93":3,"28.93.0":3,"28.93.00":3,"28.94":3,"28.94.1":3,"28.94.10":3,"28.94.2":3,"28.94.20":3,"28.94.3":3,"28.94.30":3,"28.95":3,"28.95.0":3,"28.95.00":3,"28.96":3,"28.96.0":3,"28.96.00":3,"28.97":3,"28.97.0":3,"28.97.01":3,"28.97.02":3,"28.97.09":3,"28.99":3,"28.99.1":3,"28.99.10":3,"28.99.2":3,"28.99.20":3,"28.99.9":3,"28.99.91":3,"28.99.92":3,"28.99.93":3,"28.99.99":3,"29":3,"29.1":3,"29.10":3,"29.10.0":3,"29.10.00":3,"29.2":3,"29.20":3,"29.20.0":3,"29.20.00":3,"29.3":3,"29.31":3,"29.31.0":3,"29.31.00":3,"29.32":3,"29.32.0":3,"29.32.00":3,"30":3,"30.1":3,"30.11":3,"30.11.0":3,"30.11.00":3,"30.12":3,"30.12.0":3,"30.12.00":3,"30.13":3,"30.13.0":3,"30.13.00":3,"30.2":3,"30.20":3,"30.20.0":3,"30.20.00":3,"30.3":3,"30.31":3,"30.31.0":3,"30.31.00":3,"30.32":3,"30.32.0":3,"30.32.00":3,"30.4":3,"30.40":3,"30.40.0":3,"30.40.00":3,"30.9":3,"30.91":3,"30.91.1":3,"30.91.11":3,"30.91.12":3,"30.91.2":3,"30.91.20":3,"30.92":3,"30.92.1":3,"30.92.10":3,"30.92.2":3,"30.92.20":3,"30.92.3":3,"30.92.30":3,"30.92.4":3,"30.92.40":3,"30.99":3,"30.99.0":3,"30.99.00":3,"31":3,"31.0":3,"31.00":3,"31.00.1":3,"31.00.11":3,"31.00.12":3,"31.00.13":3,"31.00.14":3,"31.00.15":3,"31.00.2":3,"31.00.20":3,"31.00.3":3,"31.00.31":3,"31.00.32":3,"31.00.33":3,"31.00.34":3,"31.00.35":3,"31.00.36":3,"31.00.37":3,"31.00.39":3,"32":3,"32.1":3,"32.11":3,"32.11.0":3,"32.11.00":3,"32.12":3,"32.12.1":3,"32.12.10":3,"32.12.2":3,"32.12.20":3,"32.13":3,"32.13.0":3,"32.13.00":3,"32.2":3,"32.20":3,"32.20.0":3,"32.20.00":3,"32.3":3,"32.30":3,"32.30.0":3,"32.30.01":3,"32.30.09":3,"32.4":3,"32.40":3,"32.40.1":3,"32.40.10":3,"32.40.2":3,"32.40.20":3,"32.5":3,"32.50":3,"32.50.1":3,"32.50.10":3,"32.50.2":3,"32.50.20":3,"32.50.3":3,"32.50.30":3,"32.50.4":3,"32.50.40":3,"32.50.5":3,"32.50.51":3,"32.50.52":3,"32.50.53":3,"32.9":3,"32.91":3,"32.91.0":3,"32.91.00":3,"32.99":3,"32.99.1":3,"32.99.10":3,"32.99.2":3,"32.99.20":3,"32.99.3":3,"32.99.30":3,"32.99.4":3,"32.99.40":3,"32.99.9":3,"32.99.91":3,"32.99.99":3,"33":3,"33.1":3,"33.11":3,"33.11.0":3,"33.11.01":3,"33.11.02":3,"33.11.03":3,"33.11.04":3,"33.11.05":3,"33.11.06":3,"33.11.09":3,"33.12":3,"33.12.1":3,"33.12.10":3,"33.12.2":3,"33.12.20":3,"33.12.3":3,"33.12.30":3,"33.12.4":3,"33.12.40":3,"33.12.5":3,"33.12.51":3,"33.12.52":3,"33.12.53":3,"33.12.54":3,"33.12.59":3,"33.12.6":3,"33.12.60":3,"33.12.7":3,"33.12.70":3,"33.12.9":3,"33.12.91":3,"33.12.92":3,"33.12.99":3,"33.13":3,"33.13.0":3,"33.13.01":3,"33.13.02":3,"33.13.09":3,"33.14":3,"33.14.0":3,"33.14.00":3,"33.15":3,"33.15.0":3,"33.15.00":3,"33.16":3,"33.16.0":3,"33.16.00":3,"33.17":3,"33.17.0":3,"33.17.00":3,"33.18":3,"33.18.1":3,"33.18.10":3,"33.18.2":3,"33.18.20":3,"33.18.3":3,"33.18.30":3,"33.19":3,"33.19.0":3,"33.19.00":3,"33.2":3,"33.20":3,"33.20.0":3,"33.20.01":3,"33.20.02":3,"33.20.03":3,"33.20.04":3,"33.20.05":3,"33.20.06":3,"33.20.07":3,"33.20.09":3,"D":0,"35":6,"35.1":6,"35.11":7,"35.11.0":7,"35.11.00":7,"35.12":7,"35.12.0":7,"35.12.00":7,"35.13":8,"35.13.0":8,"35.13.00":8,"35.14":8,"35.14.0":8,"35.14.00":8,"35.15":8,"35.15.0":8,"35.15.00":8,"35.16":8,"35.16.0":8,"35.16.00":8,"35.2":8,"35.21":8,"35.21.0":8,"35.21.00":8,"35.22":9,"35.22.0":9,"35.22.00":9,"35.23":8,"35.23.0":8,"35.23.00":8,"35.24":8,"35.24.0":8,"35.24.00":8,"35.3":8,"35.30":8,"35.30.0":8,"35.30.00":8,"35.4":8,"35.40":8,"35.40.0":8,"35.40.00":8,"E":0,"36":10,"36.0":10,"36.00":10,"36.00.0":10,"36.00.00":10,"37":8,"37.0":8,"37.00":8,"37.00.0":8,"37.00.00":8,"38":8,"38.1":8,"38.11":8,"38.11.0":8,"38.11.00":8,"38.12":8,"38.12.0":8,"38.12.00":8,"38.2":8,"38.21":8,"38.21.1":8,"38.21.11":8,"38.21.12":8,"38.21.2":8,"38.21.20":8,"38.21.3":8,"38.21.30":8,"38.21.4":8,"38.21.40":8,"38.22":8,"38.22.0":8,"38.22.00":8,"38.23":8,"38.23.0":8,"38.23.00":8,"38.3":8,"38.31":8,"38.31.0":8,"38.31.00":8,"38.32":8,"38.32.0":8,"38.32.00":8,"38.33":8,"38.33.0":8,"38.33.00":8,"39":8,"39.0":8,"39.00":8,"39.00.0":8,"39.00.01":8,"39.00.09":8,"F":11,"41":12,"41.0":12,"41.00":12,"41.00.0":12,"41.00.00":12,"42":12,"42.1":12,"42.11":12,"42.11.0":12,"42.11.00":12,"42.12":12,"42.12.0":12,"42.12.00":12,"42.13":12,"42.13.0":12,"42.13.00":12,"42.2":12,"42.21":12,"42.21.0":13,"42.21.00":12,"42.22":12,"42.22.0":12,"42.22.00":12,"42.9":12,"42.91":12,"42.91.0":12,"42.91.00":12,"42.99":12,"42.99.0":12,"42.99.00":12,"43":12,"43.1":12,"43.11":12,"43.11.0":12,"43.11.00":12,"43.12":12,"43.12.0":12,"43.12.01":12,"43.12.09":12,"43.13":12,"43.13.0":12,"43.13.00":12,"43.2":12,"43.21":12,"43.21.0":12,"43.21.01":12,"43.21.02":12,"43.21.03":12,"43.21.04":12,"43.21.05":12,"43.22":12,"43.22.0":12,"43.22.01":12,"43.22.02":12,"43.22.03":12,"43.22.04":12,"43.22.05":12,"43.22.06":12,"43.22.07":12,"43.23":12,"43.23.0":12,"43.23.00":12,"43.24":12,"43.24.0":12,"43.24.01":12,"43.24.02":12,"43.24.09":12,"43.3":12,"43.31":12,"43.31.0":12,"43.31.01":12,"43.31.02":12,"43.32":12,"43.32.0":12,"43.32.01":12,"43.32.02":12,"43.33":12,"43.33.0":12,"43.33.00":12,"43.34":12,"43.34.0":12,"43.34.01":12,"43.34.02":12,"43.35":12,"43.35.0":12,"43.35.00":12,"43.4":12,"43.41":12,"43.41.0":12,"43.41.00":12,"43.42":12,"43.42.0":12,"43.42.00":12,"43.5":12,"43.50":12,"43.50.0":12,"43.50.00":12,"43.6":12,"43.60":12,"43.60.0":12,"43.60.00":12,"43.9":12,"43.91":12,"43.91.0":12,"43.91.00":12,"43.99":12,"43.99.0":12,"43.99.01":12,"43.99.02":12,"43.99.09":12,"G":11,"46":14,"46.1":14,"46.11":14,"46.11.0":14,"46.11.01":14,"46.11.02":14,"46.11.03":14,"46.11.04":14,"46.12":14,"46.12.0":14,"46.12.01":14,"46.12.02":14,"46.12.03":14,"46.12.04":14,"46.12.05":14,"46.13":14,"46.13.0":14,"46.13.01":14,"46.13.02":14,"46.13.03":14,"46.14":14,"46.14.0":14,"46.14.01":14,"46.14.02":14,"46.14.03":14,"46.14.04":14,"46.14.05":14,"46.15":14,"46.15.0":14,"46.15.01":14,"46.15.02":14,"46.15.03":14,"46.15.04":14,"46.15.05":14,"46.16":14,"46.16.0":14,"46.16.01":14,"46.16.02":14,"46.16.03":14,"46.16.04":14,"46.16.05":14,"46.16.06":14,"46.16.07":14,"46.17":14,"46.17.0":14,"46.17.01":14,"46.17.02":14,"46.17.03":14,"46.17.04":14,"46.17.05":14,"46.17.06":14,"46.17.07":14,"46.18":14,"46.18.1":14,"46.18.11":14,"46.18.12":14,"46.18.13":14,"46.18.14":14,"46.18.2":14,"46.18.21":14,"46.18.22":14,"46.18.23":14,"46.18.24":14,"46.18.25":14,"46.18.26":14,"46.18.3":14,"46.18.31":14,"46.18.32":14,"46.18.33":14,"46.18.4":14,"46.18.41":14,"46.18.42":14,"46.18.43":14,"46.18.44":14,"46.18.45":14,"46.18.46":14,"46.18.5":14,"46.18.50":14,"46.18.9":14,"46.18.91":14,"46.18.92":14,"46.18.93":14,"46.18.99":14,"46.19":14,"46.19.0":14,"46.19.00":14,"46.2":14,"46.21":14,"46.21.1":14,"46.21.10":14,"46.21.2":14,"46.21.21":14,"46.21.22":14,"46.22":14,"46.22.0":14,"46.22.00":14,"46.23":14,"46.23.0":14,"46.23.00":14,"46.24":14,"46.24.0":14,"46.24.01":14,"46.24.02":14,"46.3":14,"46.31":14,"46.31.1":14,"46.31.10":14,"46.31.2":14,"46.31.20":14,"46.32":14,"46.32.1":14,"46.32.11":14,"46.32.12":14,"46.32.2":14,"46.32.20":14,"46.32.3":14,"46.32.31":14,"46.32.32":14,"46.33":14,"46.33.1":14,"46.33.10":14,"46.33.2":14,"46.33.20":14,"46.34":14,"46.34.1":14,"46.34.10":14,"46.34.2":14,"46.34.20":14,"46.35":14,"46.35.0":14,"46.35.01":14,"46.35.09":14,"46.36":14,"46.36.0":14,"46.36.00":14,"46.37":14,"46.37.0":14,"46.37.01":14,"46.37.02":14,"46.38":14,"46.38.0":14,"46.38.00":14,"46.39":14,"46.39.0":14,"46.39.00":14,"46.4":14,"46.41":14,"46.41.1":14,"46.41.10":14,"46.41.2":14,"46.41.20":14,"46.41.9":14,"46.41.90":14,"46.42":14,"46.42.1":14,"46.42.10":14,"46.42.2":14,"46.42.20":14,"46.42.3":14,"46.42.30":14,"46.43":14,"46.43.1":14,"46.43.10":14,"46.43.2":14,"46.43.20":14,"46.43.3":14,"46.43.30":14,"46.44":14,"46.44.1":14,"46.44.10":14,"46.44.2":14,"46.44.20":14,"46.44.3":14,"46.44.30":14,"46.44.4":14,"46.44.40":14,"46.45":14,"46.45.0":14,"46.45.00":14,"46.46":14,"46.46.1":14,"46.46.10":14,"46.46.2":14,"46.46.20":14,"46.46.3":14,"46.46.31":14,"46.46.39":14,"46.47":14,"46.47.1":14,"46.47.10":14,"46.47.2":14,"46.47.20":14,"46.47.3":14,"46.47.30":14,"46.48":14,"46.48.0":14,"46.48.00":14,"46.49":14,"46.49.1":14,"46.49.10":14,"46.49.2":14,"46.49.21":14,"46.49.22":14,"46.49.3":14,"46.49.30":14,"46.49.4":14,"46.49.41":14,"46.49.49":14,"46.49.5":14,"46.49.50":14,"46.49.9":14,"46.49.91":14,"46.49.92":14,"46.49.99":14,"46.5":14,"46.50":14,"46.50.1":14,"46.50.10":14,"46.50.2":14,"46.50.20":14,"46.50.3":14,"46.50.30":14,"46.6":14,"46.61":14,"46.61.0":14,"46.61.00":14,"46.62":14,"46.62.0":14,"46.62.00":14,"46.63":14,"46.63.0":14,"46.63.00":14,"46.64":14,"46.64.1":14,"46.64.11":14,"46.64.19":14,"46.64.2":14,"46.64.20":14,"46.64.3":14,"46.64.30":14,"46.64.4":14,"46.64.40":14,"46.64.5":14,"46.64.51":14,"46.64.59":14,"46.64.6":14,"46.64.60":14,"46.64.9":14,"46.64.91":14,"46.64.92":14,"46.64.99":14,"46.7":14,"46.71":14,"46.71.1":14,"46.71.10":14,"46.71.2":14,"46.71.20":14,"46.72":14,"46.72.0":14,"46.72.00":14,"46.73":14,"46.73.1":14,"46.73.10":14,"46.73.2":14,"46.73.20":14,"46.8":14,"46.81":14,"46.81.0":14,"46.81.00":14,"46.82":14,"46.82.1":14,"46.82.10":14,"46.82.2":14,"46.82.21":14,"46.82.29":14,"46.83":14,"46.83.1":14,"46.83.10":14,"46.83.2":14,"46.83.21":14,"46.83.22":14,"46.83.23":14,"46.83.29":14,"46.83.3":14,"46.83.30":14,"46.84":14,"46.84.1":14,"46.84.10":14,"46.84.2":14,"46.84.20":14,"46.85":14,"46.85.0":14,"46.85.01":14,"46.85.02":14,"46.85.09":14,"46.86":14,"46.86.1":14,"46.86.10":14,"46.86.2":14,"46.86.20":14,"46.86.3":14,"46.86.30":14,"46.86.9":14,"46.86.90":14,"46.87":14,"46.87.1":14,"46.87.10":14,"46.87.9":14,"46.87.90":14,"46.89":14,"46.89.0":14,"46.89.00":14,"46.9":14,"46.90":14,"46.90.0":14,"46.90.00":14,"47":14,"47.1":14,"47.11":14,"47.11.0":14,"47.11.01":14,"47.11.02":14,"47.12":14,"47.12.1":14,"47.12.10":14,"47.12.2":14,"47.12.20":14,"47.12.3":14,"47.12.30":14,"47.12.4":14,"47.12.40":14,"47.12.5":14,"47.12.50":14,"47.12.9":14,"47.12.90":14,"47.2":14,"47.21":14,"47.21.0":14,"47.21.01":14,"47.21.02":14,"47.22":14,"47.22.0":14,"47.22.00":14,"47.23":14,"47.23.0":14,"47.23.00":14,"47.24":14,"47.24.1":14,"47.24.10":14,"47.24.2":14,"47.24.20":14,"47.25":14,"47.25.0":14,"47.25.00":14,"47.26":14,"47.26.0":14,"47.26.01":14,"47.26.02":14,"47.26.09":14,"47.27":14,"47.27.1":14,"47.27.10":14,"47.27.2":14,"47.27.20":14,"47.27.3":14,"47.27.30":14,"47.27.9":14,"47.27.90":14,"47.3":14,"47.30":14,"47.30.0":14,"47.30.00":14,"47.4":14,"47.40":14,"47.40.1":14,"47.40.10":14,"47.40.2":14,"47.40.20":14,"47.40.3":14,"47.40.30":14,"47.5":14,"47.51":14,"47.51.1":14,"47.51.10":14,"47.51.2":14,"47.51.20":14,"47.52":14,"47.52.1":14,"47.52.10":14,"47.52.2":14,"47.52.20":14,"47.52.3":14,"47.52.31":14,"47.52.32":14,"47.52.4":14,"47.52.40":14,"47.53":14,"47.53.1":14,"47.53.11":14,"47.53.12":14,"47.53.2":14,"47.53.20":14,"47.54":14,"47.54.0":14,"47.54.00":14,"47.55":14,"47.55.1":14,"47.55.10":14,"47.55.2":14,"47.55.20":14,"47.55.3":14,"47.55.30":14,"47.55.4":14,"47.55.40":14,"47.55.9":14,"47.55.90":14,"47.6":14,"47.61":14,"47.61.0":14,"47.61.00":14,"47.62":14,"47.62.1":14,"47.62.10":14,"47.62.2":14,"47.62.20":14,"47.63":14,"47.63.1":14,"47.63.10":14,"47.63.2":14,"47.63.21":14,"47.63.29":14,"47.64":14,"47.64.0":14,"47.64.00":14,"47.69":14,"47.69.1":14,"47.69.11":14,"47.69.12":14,"47.69.2":14,"47.69.20":14,"47.69.3":14,"47.69.30":14,"47.69.9":14,"47.69.91":14,"47.69.99":14,"47.7":14,"47.71":14,"47.71.1":14,"47.71.10":14,"47.71.2":14,"47.71.20":14,"47.71.3":14,"47.71.30":14,"47.71.4":14,"47.71.40":14,"47.71.5":14,"47.71.50":14,"47.72":14,"47.72.1":14,"47.72.11":14,"47.72.12":14,"47.72.2":14,"47.72.20":14,"47.73":14,"47.73.1":14,"47.73.10":14,"47.73.2":14,"47.73.20":14,"47.73.9":14,"47.73.90":14,"47.74":14,"47.74.0":14,"47.74.01":14,"47.74.09":14,"47.75":14,"47.75.0":14,"47.75.00":14,"47.76":14,"47.76.1":14,"47.76.10":14,"47.76.2":14,"47.76.20":14,"47.77":14,"47.77.0":14,"47.77.00":14,"47.78":14,"47.78.1":14,"47.78.10":14,"47.78.2":14,"47.78.21":14,"47.78.22":14,"47.78.23":14,"47.78.24":14,"47.78.25":14,"47.78.3":14,"47.78.30":14,"47.78.4":14,"47.78.40":14,"47.78.9":14,"47.78.91":14,"47.78.92":14,"47.78.93":14,"47.78.99":14,"47.79":14,"47.79.1":14,"47.79.10":14,"47.79.2":14,"47.79.20":14,"47.79.3":14,"47.79.31":14,"47.79.32":14,"47.79.39":14,"47.8":14,"47.81":14,"47.81.1":14,"47.81.10":14,"47.81.2":14,"47.81.20":14,"47.82":14,"47.82.0":14,"47.82.00":14,"47.83":14,"47.83.1":14,"47.83.10":14,"47.83.2":14,"47.83.20":14,"47.9":12,"47.91":12,"47.91.1":12,"47.91.10":12,"47.91.2":12,"47.91.20":12,"47.92":12,"47.92.1":12,"47.92.10":12,"47.92.2":12,"47.92.21":12,"47.92.22":12,"47.92.29":12,"47.92.3":12,"47.92.31":12,"47.92.32":12,"47.92.33":12,"47.92.34":12,"47.92.35":12,"47.92.36":12,"47.92.39":12,"H":11,"49":12,"49.1":12,"49.11":12,"49.11.0":12,"49.11.00":12,"49.12":12,"49.12.0":12,"49.12.00":12,"49.2":12,"49.20":12,"49.20.0":12,"49.20.00":12,"49.3":12,"49.31":12,"49.31.0":12,"49.31.01":12,"49.31.02":12,"49.32":12,"49.32.0":12,"49.32.01":12,"49.32.02":12,"49.33":12,"49.33.1":12,"49.33.10":12,"49.33.2":12,"49.33.20":12,"49.34":12,"49.34.0":12,"49.34.00":12,"49.39":12,"49.39.0":12,"49.39.00":12,"49.4":12,"49.41":12,"49.41.0":12,"49.41.00":12,"49.42":12,"49.42.0":12,"49.42.00":12,"49.5":12,"49.50":12,"49.50.1":12,"49.50.10":12,"49.50.2":12,"49.50.20":12,"50":12,"50.1":12,"50.10":12,"50.10.0":12,"50.10.00":12,"50.2":12,"50.20":12,"50.20.0":12,"50.20.00":12,"50.3":12,"50.30":12,"50.30.0":12,"50.30.00":12,"50.4":12,"50.40":12,"50.40.0":12,"50.40.00":12,"51":12,"51.1":12,"51.10":12,"51.10.1":12,"51.10.10":12,"51.10.2":12,"51.10.20":12,"51.2":12,"51.21":12,"51.21.0":12,"51.21.00":12,"51.22":12,"51.22.0":12,"51.22.00":12,"52":12,"52.1":12,"52.10":12,"52.10.1":12,"52.10.10":12,"52.10.2":12,"52.10.20":12,"52.2":12,"52.21":12,"52.21.1":12,"52.21.10":12,"52.21.2":12,"52.21.20":12,"52.21.3":12,"52.21.30":12,"52.21.4":12,"52.21.40":12,"52.21.5":12,"52.21.50":12,"52.21.6":12,"52.21.60":12,"52.21.9":12,"52.21.90":12,"52.22":12,"52.22.0":12,"52.22.01":12,"52.22.09":12,"52.23":12,"52.23.0":12,"52.23.00":12,"52.24":12,"52.24.1":12,"52.24.10":12,"52.24.2":12,"52.24.20":12,"52.24.3":12,"52.24.30":12,"52.24.4":12,"52.24.40":12,"52.25":12,"52.25.0":12,"52.25.01":12,"52.25.09":12,"52.26":12,"52.26.0":12,"52.26.01":12,"52.26.02":12,"52.3":12,"52.31":12,"52.31.0":12,"52.31.00":12,"52.32":12,"52.32.0":12,"52.32.00":12,"53":12,"53.1":12,"53.10":12,"53.10.0":12,"53.10.00":12,"53.2":12,"53.20":12,"53.20.0":12,"53.20.00":12,"53.3":12,"53.30":12,"53.30.0":12,"53.30.00":12,"I":11,"55":15,"55.1":15,"55.10":15,"55.10.0":15,"55.10.00":15,"55.2":15,"55.20":15,"55.20.1":15,"55.20.10":15,"55.20.2":15,"55.20.20":15,"55.20.3":16,"55.20.31":16,"55.20.32":16,"55.20.4":15,"55.20.41":15,"55.20.42":15,"55.20.5":17,"55.20.51":17,"55.20.52":17,"55.3":15,"55.30":15,"55.30.0":15,"55.30.01":15,"55.30.02":15,"55.30.03":18,"55.30.04":15,"55.4":12,"55.40":12,"55.40.0":12,"55.40.00":12,"55.9":15,"55.90":15,"55.90.0":15,"55.90.00":15,"56":19,"56.1":19,"56.11":19,"56.11.1":19,"56.11.11":19,"56.11.12":19,"56.11.2":19,"56.11.21":19,"56.11.22":19,"56.11.23":19,"56.11.24":19,"56.11.9":19,"56.11.91":20,"56.11.92":20,"56.11.93":19,"56.12":19,"56.12.0":19,"56.12.01":19,"56.12.02":19,"56.12.03":19,"56.2":19,"56.21":19,"56.21.0":19,"56.21.01":19,"56.21.02":19,"56.22":19,"56.22.0":19,"56.22.01":19,"56.22.02":19,"56.3":19,"56.30":19,"56.30.0":19,"56.30.01":19,"56.30.02":19,"56.30.03":19,"56.30.04":19,"56.4":19,"56.40":19,"56.40.0":19,"56.40.00":19,"J":21,"58":22,"58.1":22,"58.11":22,"58.11.0":22,"58.11.00":22,"58.12":22,"58.12.0":22,"58.12.00":22,"58.13":22,"58.13.0":22,"58.13.00":22,"58.19":22,"58.19.0":22,"58.19.00":22,"58.2":23,"58.21":23,"58.21.0":23,"58.21.00":23,"58.29":23,"58.29.0":23,"58.29.00":23,"59":23,"59.1":23,"59.11":23,"59.11.0":23,"59.11.00":23,"59.12":23,"59.12.0":23,"59.12.00":23,"59.13":23,"59.13.0":23,"59.13.00":23,"59.14":24,"59.14.0":24,"59.14.00":24,"59.2":12,"59.20":12,"59.20.1":12,"59.20.10":12,"59.20.2":22,"59.20.20":22,"60":12,"60.1":12,"60.10":12,"60.10.0":12,"60.10.00":12,"60.2":12,"60.20":12,"60.20.0":12,"60.20.00":12,"60.3":25,"60.31":26,"60.31.0":26,"60.31.00":26,"60.39":12,"60.39.0":12,"60.39.00":12,"K":21,"61":12,"61.1":12,"61.10":12,"61.10.0":12,"61.10.01":12,"61.10.02":12,"61.10.03":12,"61.2":12,"61.20":12,"61.20.0":12,"61.20.00":12,"61.9":12,"61.90":12,"61.90.1":12,"61.90.10":12,"61.90.2":12,"61.90.20":12,"61.90.9":12,"61.90.90":12,"62":12,"62.1":12,"62.10":12,"62.10.0":12,"62.10.00":12,"62.2":12,"62.20":12,"62.20.1":12,"62.20.10":12,"62.20.2":12,"62.20.20":12,"62.9":12,"62.90":12,"62.90.0":12,"62.90.01":12,"62.90.09":12,"63":12,"63.1":12,"63.10":12,"63.10.1":12,"63.10.10":12,"63.10.2":12,"63.10.21":12,"63.10.29":12,"63.9":12,"63.91":12,"63.91.0":12,"63.91.00":12,"63.92":12,"63.92.0":12,"63.92.00":12,"L":11,"64":27,"64.1":27,"64.11":27,"64.11.0":27,"64.11.00":27,"64.19":27,"64.19.1":27,"64.19.10":27,"64.19.2":27,"64.19.20":27,"64.19.3":27,"64.19.30":27,"64.2":27,"64.21":27,"64.21.0":27,"64.21.00":27,"64.22":27,"64.22.0":27,"64.22.00":27,"64.3":27,"64.31":27,"64.31.0":27,"64.31.00":27,"64.32":27,"64.32.0":27,"64.32.00":27,"64.9":27,"64.91":27,"64.91.0":27,"64.91.00":27,"64.92":27,"64.92.1":27,"64.92.10":27,"64.92.9":27,"64.92.91":27,"64.92.99":27,"64.99":27,"64.99.0":27,"64.99.00":27,"65":27,"65.1":27,"65.11":27,"65.11.0":27,"65.11.00":27,"65.12":27,"65.12.0":27,"65.12.00":27,"65.2":27,"65.20":27,"65.20.0":27,"65.20.00":27,"65.3":27,"65.30":27,"65.30.0":27,"65.30.00":27,"66":27,"66.1":27,"66.11":27,"66.11.0":27,"66.11.00":27,"66.12":27,"66.12.0":27,"66.12.00":27,"66.19":27,"66.19.1":27,"66.19.10":27,"66.19.2":27,"66.19.21":27,"66.19.22":27,"66.19.9":27,"66.19.90":27,"66.2":27,"66.21":27,"66.21.0":27,"66.21.00":27,"66.22":27,"66.22.0":27,"66.22.00":27,"66.29":27,"66.29.0":27,"66.29.01":27,"66.29.09":27,"66.3":27,"66.30":27,"66.30.0":27,"66.30.01":27,"66.30.02":27,"66.30.03":27,"M":27,"68":12,"68.1":12,"68.11":12,"68.11.0":12,"68.11.00":12,"68.12":12,"68.12.0":12,"68.12.00":12,"68.2":12,"68.20":12,"68.20.0":12,"68.20.01":12,"68.20.02":12,"68.20.09":12,"68.3":12,"68.31":12,"68.31.0":12,"68.31.00":12,"68.32":12,"68.32.0":12,"68.32.01":12,"68.32.09":12,"N":0,"69":27,"69.1":27,"69.10":27,"69.10.1":27,"69.10.10":27,"69.10.2":27,"69.10.20":27,"69.10.3":27,"69.10.30":27,"69.2":27,"69.20":27,"69.20.0":27,"69.20.01":27,"69.20.02":27,"69.20.03":27,"69.20.04":27,"69.20.05":27,"69.20.06":27,"69.20.07":27,"70":27,"70.1":27,"70.10":27,"70.10.0":27,"70.10.00":27,"70.2":28,"70.20":28,"70.20.0":28,"70.20.01":28,"70.20.02":28,"70.20.09":28,"71":29,"71.1":29,"71.11":29,"71.11.0":29,"71.11.01":28,"71.11.09":29,"71.12":29,"71.12.1":29,"71.12.10":29,"71.12.2":30,"71.12.20":30,"71.12.3":30,"71.12.30":30,"71.12.4":30,"71.12.40":30,"71.12.5":30,"71.12.50":30,"71.2":30,"71.20":30,"71.20.1":30,"71.20.11":30,"71.20.19":30,"71.20.2":30,"71.20.21":30,"71.20.22":30,"71.20.29":30,"72":30,"72.1":30,"72.10":30,"72.10.1":30,"72.10.10":30,"72.10.2":30,"72.10.21":30,"72.10.22":30,"72.10.29":30,"72.2":30,"72.20":30,"72.20.0":30,"72.20.01":30,"72.20.09":30,"73":30,"73.1":12,"73.11":12,"73.11.0":12,"73.11.01":12,"73.11.02":12,"73.11.03":12,"73.12":12,"73.12.0":12,"73.12.00":12,"73.2":12,"73.20":12,"73.20.0":12,"73.20.00":12,"73.3":12,"73.30":12,"73.30.0":12,"73.30.01":12,"73.30.02":12,"73.30.03":12,"73.30.09":12,"74":12,"74.1":12,"74.11":12,"74.11.1":12,"74.11.10":12,"74.11.2":12,"74.11.20":12,"74.12":12,"74.12.0":12,"74.12.01":12,"74.12.09":12,"74.13":12,"74.13.0":12,"74.13.00":12,"74.14":12,"74.14.0":12,"74.14.01":12,"74.14.09":12,"74.2":12,"74.20":12,"74.20.1":12,"74.20.11":12,"74.20.12":12,"74.20.19":12,"74.20.2":12,"74.20.20":12,"74.3":12,"74.30":12,"74.30.0":12,"74.30.00":12,"74.9":12,"74.91":12,"74.91.0":12,"74.91.00":12,"74.99":12,"74.99.1":30,"74.99.11":30,"74.99.12":30,"74.99.13":30,"74.99.14":30,"74.99.15":30,"74.99.16":30,"74.99.19":30,"74.99.2":30,"74.99.21":30,"74.99.29":30,"74.99.3":30,"74.99.31":30,"74.99.32":30,"74.99.33":30,"74.99.4":30,"74.99.41":30,"74.99.42":30,"74.99.9":31,"74.99.91":31,"74.99.92":32,"74.99.93":32,"74.99.94":31,"74.99.99":31,"75":33,"75.0":33,"75.00":33,"75.00.0":33,"75.00.00":33,"O":11,"77":34,"77.1":34,"77.11":34,"77.11.0":34,"77.11.00":34,"77.12":34,"77.12.0":34,"77.12.00":34,"77.2":34,"77.21":34,"77.21.0":34,"77.21.01":34,"77.21.02":34,"77.21.09":34,"77.22":34,"77.22.1":34,"77.22.10":34,"77.22.9":34,"77.22.90":34,"77.3":34,"77.31":34,"77.31.0":34,"77.31.00":34,"77.32":34,"77.32.0":34,"77.32.00":34,"77.33":34,"77.33.0":34,"77.33.00":34,"77.34":34,"77.34.0":34,"77.34.00":34,"77.35":34,"77.35.0":34,"77.35.00":34,"77.39":34,"77.39.1":34,"77.39.10":34,"77.39.9":34,"77.39.91":34,"77.39.92":34,"77.39.99":34,"77.4":34,"77.40":34,"77.40.0":34,"77.40.00":34,"77.5":34,"77.51":34,"77.51.0":34,"77.51.00":34,"77.52":34,"77.52.0":34,"77.52.00":34,"78":34,"78.1":34,"78.10":34,"78.10.0":34,"78.10.00":34,"78.2":34,"78.20":34,"78.20.0":34,"78.20.00":34,"79":34,"79.1":34,"79.11":34,"79.11.0":34,"79.11.00":34,"79.12":34,"79.12.0":34,"79.12.00":34,"79.9":34,"79.90":34,"79.90.0":34,"79.90.01":34,"79.90.02":34,"79.90.03":34,"79.90.04":34,"80":34,"80.0":34,"80.01":34,"80.01.1":34,"80.01.11":34,"80.01.12":34,"80.01.13":34,"80.01.14":34,"80.01.2":34,"80.01.21":34,"80.01.29":34,"80.09":34,"80.09.0":34,"80.09.00":34,"81":34,"81.1":34,"81.10":34,"81.10.0":34,"81.10.00":34,"81.2":34,"81.21":34,"81.21.0":34,"81.21.00":34,"81.22":34,"81.22.0":34,"81.22.01":34,"81.22.09":34,"81.23":34,"81.23.1":34,"81.23.10":34,"81.23.9":34,"81.23.91":34,"81.23.99":34,"81.3":34,"81.30":34,"81.30.0":34,"81.30.00":34,"82":27,"82.1":27,"82.10":27,"82.10.0":27,"82.10.00":27,"82.2":34,"82.20":34,"82.20.0":34,"82.20.00":34,"82.3":35,"82.30":35,"82.30.0":35,"82.30.01":34,"82.30.02":35,"82.30.03":34,"82.30.04":34,"82.30.09":34,"82.4":34,"82.40":34,"82.40.0":34,"82.40.01":34,"82.40.09":34,"82.9":34,"82.91":34,"82.91.1":34,"82.91.10":34,"82.91.2":34,"82.91.20":34,"82.92":36,"82.92.1":36,"82.92.10":36,"82.92.2":36,"82.92.20":36,"82.99":36,"82.99.1":34,"82.99.11":34,"82.99.19":34,"82.99.9":34,"82.99.91":34,"82.99.99":34,"P":11,"84":27,"84.1":27,"84.11":27,"84.11.1":27,"84.11.10":27,"84.11.2":27,"84.11.20":27,"84.11.3":27,"84.11.30":27,"84.12":27,"84.12.1":27,"84.12.10":27,"84.12.2":27,"84.12.20":27,"84.12.3":27,"84.12.30":27,"84.12.4":27,"84.12.40":27,"84.13":27,"84.13.1":27,"84.13.10":27,"84.13.2":27,"84.13.20":27,"84.13.3":27,"84.13.30":27,"84.13.4":27,"84.13.40":27,"84.13.5":27,"84.13.50":27,"84.13.6":27,"84.13.60":27,"84.13.9":27,"84.13.90":27,"84.2":27,"84.21":27,"84.21.0":27,"84.21.00":27,"84.22":27,"84.22.0":27,"84.22.00":27,"84.23":27,"84.23.0":27,"84.23.00":27,"84.24":27,"84.24.1":27,"84.24.10":27,"84.24.2":27,"84.24.20":27,"84.25":27,"84.25.0":27,"84.25.00":27,"84.3":27,"84.30":27,"84.30.0":27,"84.30.00":27,"Q":21,"85":37,"85.1":37,"85.10":37,"85.10.0":37,"85.10.00":37,"85.2":37,"85.20":37,"85.20.0":37,"85.20.00":37,"85.3":37,"85.31":37,"85.31.1":37,"85.31.10":37,"85.31.2":37,"85.31.20":37,"85.32":37,"85.32.0":37,"85.32.01":37,"85.32.02":37,"85.32.03":37,"85.32.09":37,"85.33":37,"85.33.0":37,"85.33.00":37,"85.4":37,"85.40":37,"85.40.1":37,"85.40.10":37,"85.40.2":37,"85.40.20":37,"85.5":38,"85.51":39,"85.51.0":39,"85.51.01":39,"85.51.09":39,"85.52":39,"85.52.0":39,"85.52.01":39,"85.52.02":39,"85.52.09":39,"85.53":39,"85.53.0":39,"85.53.00":39,"85.59":39,"85.59.1":39,"85.59.10":39,"85.59.2":39,"85.59.20":39,"85.59.3":39,"85.59.30":39,"85.59.9":39,"85.59.91":39,"85.59.99":39,"85.6":39,"85.61":39,"85.61.0":39,"85.61.00":39,"85.69":39,"85.69.0":39,"85.69.01":39,"85.69.09":39,"R":21,"86":40,"86.1":41,"86.10":41,"86.10.0":41,"86.10.00":41,"86.2":42,"86.21":42,"86.21.0":42,"86.21.00":42,"86.22":42,"86.22.0":42,"86.22.01":42,"86.22.02":42,"86.22.03":42,"86.23":42,"86.23.0":42,"86.23.00":42,"86.9":42,"86.91":42,"86.91.0":42,"86.91.01":42,"86.91.02":43,"86.92":43,"86.92.0":43,"86.92.00":43,"86.93":44,"86.93.0":44,"86.93.00":44,"86.94":44,"86.94.0":44,"86.94.01":44,"86.94.02":44,"86.95":44,"86.95.0":44,"86.95.00":44,"86.96":44,"86.96.0":44,"86.96.01":44,"86.96.09":44,"86.97":39,"86.97.0":39,"86.97.00":39,"86.99":43,"86.99.0":43,"86.99.01":43,"86.99.02":43,"86.99.03":43,"86.99.09":43,"87":45,"87.1":45,"87.10":45,"87.10.0":45,"87.10.00":45,"87.2":45,"87.20":45,"87.20.0":45,"87.20.00":45,"87.3":45,"87.30":45,"87.30.0":45,"87.30.00":45,"87.9":45,"87.91":32,"87.91.0":32,"87.91.00":32,"87.99":46,"87.99.0":46,"87.99.00":46,"88":46,"88.1":46,"88.10":46,"88.10.0":46,"88.10.00":46,"88.9":46,"88.91":46,"88.91.0":46,"88.91.00":16,"88.99":46,"88.99.0":46,"88.99.01":32,"88.99.02":32,"88.99.03":32,"88.99.04":32,"88.99.09":32,"S":21,"90":32,"90.1":32,"90.11":32,"90.11.0":32,"90.11.01":32,"90.11.02":32,"90.11.09":32,"90.12":32,"90.12.0":32,"90.12.00":32,"90.13":32,"90.13.0":32,"90.13.00":32,"90.2":32,"90.20":32,"90.20.0":32,"90.20.01":32,"90.20.09":32,"90.3":32,"90.31":32,"90.31.0":32,"90.31.00":32,"90.39":32,"90.39.0":32,"90.39.01":32,"90.39.09":47,"91":48,"91.1":48,"91.11":48,"91.11.0":48,"91.11.00":48,"91.12":48,"91.12.0":48,"91.12.00":48,"91.2":48,"91.21":48,"91.21.0":48,"91.21.00":48,"91.22":48,"91.22.0":48,"91.22.00":48,"91.3":32,"91.30":32,"91.30.0":32,"91.30.01":32,"91.30.02":32,"91.30.09":32,"91.4":32,"91.41":32,"91.41.0":32,"91.41.00":32,"91.42":32,"91.42.0":32,"91.42.00":32,"92":32,"92.0":32,"92.00":32,"92.00.0":32,"92.00.01":32,"92.00.09":32,"93":49,"93.1":49,"93.11":50,"93.11.1":50,"93.11.10":50,"93.11.9":50,"93.11.90":50,"93.12":32,"93.12.0":32,"93.12.00":32,"93.13":32,"93.13.0":32,"93.13.01":32,"93.13.09":32,"93.19.1":32,"93.19.10":32,"93.19.9":32,"93.19.91":32,"93.19.92":32,"93.19.93":32,"93.19.99":32,"93.2":32,"93.21":32,"93.21.0":32,"93.21.00":32,"93.29":51,"93.29.1":51,"93.29.10":51,"93.29.2":51,"93.29.20":51,"93.29.3":51,"93.29.30":51,"93.29.9":51,"93.29.91":51,"93.29.99":51,"T":11,"94":32,"94.1":32,"94.11":32,"94.11.0":32,"94.11.00":32,"94.12":32,"94.12.1":32,"94.12.10":32,"94.12.2":32,"94.12.20":32,"94.2":32,"94.20":32,"94.20.0":32,"94.20.00":32,"94.9":32,"94.91":52,"94.91.0":52,"94.91.00":52,"94.92":32,"94.92.0":32,"94.92.00":32,"94.99":32,"94.99.1":32,"94.99.10":32,"94.99.2":32,"94.99.20":32,"94.99.3":32,"94.99.30":32,"94.99.4":32,"94.99.40":32,"94.99.5":32,"94.99.50":32,"94.99.6":32,"94.99.60":32,"94.99.9":32,"94.99.90":32,"95":53,"95.1":54,"95.10":54,"95.10.1":54,"95.10.10":54,"95.10.2":54,"95.10.21":54,"95.10.29":54,"95.2":54,"95.21":54,"95.21.0":54,"95.21.00":54,"95.22":54,"95.22.0":54,"95.22.01":54,"95.22.02":54,"95.23":54,"95.23.0":54,"95.23.00":54,"95.24":54,"95.24.0":54,"95.24.01":54,"95.24.09":54,"95.25":54,"95.25.0":54,"95.25.00":54,"95.29":54,"95.29.1":54,"95.29.10":54,"95.29.2":54,"95.29.21":54,"95.29.22":54,"95.29.3":54,"95.29.30":54,"95.29.9":54,"95.29.91":54,"95.29.99":54,"95.3":55,"95.31":55,"95.31.1":55,"95.31.10":55,"95.31.2":55,"95.31.20":55,"95.31.3":54,"95.31.30":54,"95.31.9":54,"95.31.91":54,"95.31.92":54,"95.31.99":54,"95.32":56,"95.32.0":56,"95.32.00":56,"95.4":54,"95.40":54,"95.40.0":54,"95.40.00":54,"96":54,"96.1":54,"96.10":54,"96.10.1":57,"96.10.11":57,"96.10.12":57,"96.10.2":57,"96.10.21":57,"96.10.22":57,"96.2":54,"96.21":54,"96.21.0":54,"96.21.00":54,"96.22":54,"96.22.0":54,"96.22.01":54,"96.22.09":54,"96.23":54,"96.23.1":54,"96.23.10":54,"96.23.9":54,"96.23.91":54,"96.23.99":39,"96.3":12,"96.30":39,"96.30.0":39,"96.30.01":39,"96.30.02":39,"96.30.09":58,"96.4":39,"96.40":39,"96.40.0":39,"96.40.00":39,"96.9":39,"96.91":39,"96.91.0":39,"96.91.00":39,"96.99":59,"96.99.1":39,"96.99.11":39,"96.99.12":39,"96.99.13":39,"96.99.14":39,"96.99.19":39,"96.99.9":59,"96.99.91":39,"96.99.92":39,"96.99.93":39,"96.99.94":39,"96.99.99":59,"U":21,"97":27,"97.0":27,"97.00":27,"97.00.1":60,"97.00.10":60,"97.00.9":27,"97.00.90":27,"98":27,"98.1":27,"98.10":27,"98.10.0":27,"98.10.00":27,"98.2":27,"98.20":27,"98.20.0":27,"98.20.00":27,"V":61,"99":27,"99.0":27,"99.00":27,"99.00.0":27,"99.00.00":27};
+  function norm(c){ return String(c == null ? '' : c).trim().toUpperCase().replace(/\s+/g, '').replace(/,/g, '.'); }
+  function cerca(cod){
+    var c = norm(cod);
+    if(!c) return null;
+    var parti = c.split('.');
+    while(parti.length >= 1){
+      var k = parti.join('.');
+      if(Object.prototype.hasOwnProperty.call(MAPPA, k)){
+        var co = COMBI[MAPPA[k]], e = ACCISE[co[2]], f = ESCL[co[3]];
+        return { trovato:true, codice:k, codiceInserito:c,
+          ivaEe:IVA_EE[co[0]], ivaGas:IVA_GAS[co[1]], accise:e, esclusione:f,
+          accisePossibile: !!e && !/^no$/i.test(String(e).trim()),
+          esclusioneRichiesta: !!f };
+      }
+      if(parti.length === 1) break;
+      parti.pop();
+    }
+    return null;
+  }
+  function breve(r){
+    if(!r || !r.trovato) return '';
+    if(r.accisePossibile) return 'possibile agevolazione accise gas (uso non domestico, tabella Sorgenia 2026)' + (r.esclusioneRichiesta ? '; serve istanza di esclusione con documentazione' : '');
+    if(r.accise && !/^no$/i.test(String(r.accise).trim())) return 'nessuna agevolazione accise gas prevista (tabella Sorgenia 2026: dato ' + r.accise + ')';
+    return 'nessuna agevolazione accise gas prevista (tabella Sorgenia 2026)';
+  }
+  return { cerca:cerca, breve:breve, codici:Object.keys(MAPPA).length };
+})();
+function atecoAgevol(cod){ return ATECO_AGEVOL.cerca(cod); }
+function atecoAgevolBreve(cod){ var r = atecoAgevol(cod); return r ? ATECO_AGEVOL.breve(r) : ''; }
+function atecoAgevolRiepilogo(cod){
+  var r = atecoAgevol(cod);
+  if(!r) return '';
+  var acc = r.accisePossibile ? 'possibile agevolazione accise gas (' + r.accise + ')' : 'nessuna agevolazione accise gas' + (r.accise && !/^no$/i.test(String(r.accise).trim()) ? ' (' + r.accise + ')' : '');
+  return 'ATECO ' + r.codice + (r.codice !== r.codiceInserito ? ' da ' + r.codiceInserito : '') + ': ' + acc + (r.esclusioneRichiesta ? '; ' + r.esclusione : '') + '; IVA 10% luce: ' + r.ivaEe + '; IVA 10% gas: ' + r.ivaGas;
+}
+</script>
 <script id="azJs">
 /* =====================================================================
    v5.9 — WIZARD GUIDATO AZIENDA (micro-passi, come i privati)
    Al posto del modulo unico: 6 schermate corte + visura con OCR.
    I dati finiscono in state.ordine.azienda, che compilaChecklist() già usa.
    ===================================================================== */
+function azPdaEstBiz(){
+  if(state.cliente !== 'azienda') return false;
+  const gest = String(state.fornitoreScelto || state.offertaScelta || state.fornitore || '');
+  const cte = String(state.offertaSceltaCte || '');
+  return PDA_EST_CONFIG.matchGestore.test(gest + ' ' + cte);
+}
 function azPassi(){
-  return ['Visura', 'Ditta', 'Attività', 'Sede', 'Referente', 'Documento', 'Ripasso'];
+  const p = ['Visura', 'Ditta', 'Sede', 'Referente', 'Documento'];
+  if(azPdaEstBiz()) p.push('Attività');
+  p.push('Ripasso');
+  return p;
 }
 function azStep(){
   const n = Number(state.ordine.azStep || 0);
@@ -15499,38 +16878,71 @@ function azBarra(){
   for (let i = 0; i < tot; i++) h += '<i class="' + (i <= cur ? 'on' : '') + '"></i>';
   return h + '</div>';
 }
+function azSetRapp(v){
+  const z = state.ordine.azienda || (state.ordine.azienda = {});
+  const auto = z.referenteAuto === undefined
+    ? (!z.referente || z.referente === z.rapp)
+    : !!z.referenteAuto;
+  z.rapp = v;
+  if(!auto) return;
+  z.referente = v;
+  z.referenteAuto = true;
+  const el = document.getElementById('az_referente');
+  if(el && el.value !== v) el.value = v;
+}
+function azSetReferente(v){
+  const z = state.ordine.azienda || (state.ordine.azienda = {});
+  z.referente = v;
+  z.referenteAuto = false;
+}
+function azSyncReferente(z){
+  if(z.referenteAuto === false) return;
+  if(z.referenteAuto === true || !z.referente || z.referente === z.rapp){
+    if(z.rapp && z.referente !== z.rapp) z.referente = z.rapp;
+    if(z.rapp) z.referenteAuto = true;
+  } else {
+    z.referenteAuto = false;
+  }
+}
 function azCampi(){
   const z = state.ordine.azienda || (state.ordine.azienda = {});
+  azSyncReferente(z);
   const g = azStep();
-  const F = (k, lab, val, ph, extra) =>
-    '<div class="field"><label class="fl" for="az_' + k + '">' + lab + '</label>' +
-    '<input id="az_' + k + '" ' + (extra || '') + ' value="' + ordEsc(val == null ? '' : val) + '" placeholder="' + (ph || '') + '" oninput="state.ordine.azienda.' + k + '=this.value"></div>';
+  const paso = azPassi()[g] || 'Ripasso';
+  const F = (k, lab, val, ph, extra) => {
+    const on = k === 'rapp' ? 'azSetRapp(this.value)'
+      : (k === 'referente' ? 'azSetReferente(this.value)'
+      : (k === 'sdi' ? 'state.ordine.azienda.sdi=this.value.toUpperCase()' : 'state.ordine.azienda.' + k + '=this.value'));
+    return '<div class="field"><label class="fl" for="az_' + k + '">' + lab + '</label>' +
+      '<input id="az_' + k + '" ' + (extra || '') + ' value="' + ordEsc(val == null ? '' : val) + '" placeholder="' + (ph || '') + '" oninput="' + on + '"></div>';
+  };
   const FR = (a, b) => '<div class="field-row">' + a + b + '</div>';
 
-  if (g === 0) return '' +
+  if (paso === 'Visura') return '' +
     '<div class="az-visura"><div class="big">📄</div>' +
     '<div style="font-weight:800;margin-bottom:4px">Hai la visura della ditta?</div>' +
     '<div style="font-size:.85rem;color:var(--muted);margin-bottom:10px">La inquadriamo e leggiamo noi ragione sociale, P.IVA, CF, PEC, sede e <b>codice ATECO</b>: tu controlli e confermi.</div>' +
     '<button class="btn btn-primary" style="width:100%" onclick="SCANNER.apri(\'visura\')">' + scLabel(' la visura', 'Carica la visura') + '</button>' +
     '<button class="btn btn-ghost" style="width:100%;margin-top:8px" onclick="state.ordine.aziendaManuale=false;azVai(1)">⌨️ La compilo a mano</button></div>' +
-    '<div class="az-mini">Non serve caricarla per forza: se preferisci, la compili in 6 schermate brevi. I dati mancanti li completiamo noi in ufficio (anche PEC e descrizione attività).</div>';
+    '<div class="az-mini">Non serve caricarla per forza: se preferisci, la compili in pochi passi brevi. I dati mancanti li completiamo noi in ufficio (anche PEC e ATECO).</div>';
 
-  if (g === 1) return '' +
+  if (paso === 'Ditta') return '' +
     '<div class="az-q">Come si chiama la ditta?</div>' +
     '<p class="az-sub">Ragione sociale esatta (come sulla visura), partita IVA e codice fiscale dell\'azienda.</p>' +
     F('ragione', 'Ragione sociale', z.ragione, 'Es. ALFA SRL') +
     FR(F('piva', 'Partita IVA (11 cifre)', z.piva, 'Es. 02331960274', 'inputmode=\"numeric\"'),
        F('cf', 'Codice fiscale azienda', z.cf, 'Se coincide con la P.IVA lascia vuoto')) +
+    (!azPdaEstBiz() ? F('ateco', 'Codice ATECO (facoltativo per le agevolazioni)', z.ateco, 'Es. 47.11.1') +
+      '<div class="hint">Serve solo alla pre-verifica di IVA 10% e accise gas; se non lo sai, lascialo vuoto: lo controlliamo noi dalla visura.</div>' : '') +
     '<div class="hint">Sono sulla visura camerale, in alto: "Partita IVA" e "Codice fiscale".</div>';
 
-  if (g === 2) return '' +
-    '<div class="az-q">Che attività fa la ditta?</div>' +
-    '<p class="az-sub">Il <b>codice ATECO</b> è obbligatorio: lo trovi sulla visura (voce "Attività" o "Codice ATECO"). Serve al fornitore per intestare il contratto e per le agevolazioni.</p>' +
+  if (paso === 'Attività') return '' +
+    '<div class="az-q">Qual è il codice ATECO della ditta?</div>' +
+    '<p class="az-sub">Serve per la <b>PDA business EstEnergy/Hera</b>: il <b>codice ATECO</b> è obbligatorio e lo trovi sulla visura (voce "Attività" o "Codice ATECO").</p>' +
     F('ateco', 'Codice ATECO *', z.ateco, 'Es. 47.11.1') +
-    F('attivita', 'Descrizione attività', z.attivita, 'Es. commercio al dettaglio') +
     '<div class="hint">Formato: 2 cifre . 2 cifre . 1-2 cifre (es. 47.11.1, 01.11.1, 62.01.0). Se non lo trovi, lo ricaviamo noi dalla visura.</div>';
 
-  if (g === 3) return '' +
+  if (paso === 'Sede') return '' +
     '<div class="az-q">Dove ha sede la ditta?</div>' +
     '<p class="az-sub">Indirizzo della <b>sede legale</b> (non quella dove lavori, se è diversa).</p>' +
     F('sede', 'Indirizzo (via/piazza e numero)', z.sede, 'Es. Via Roma 12') +
@@ -15540,27 +16952,29 @@ function azCampi(){
     '<div class=\"field\"><label class=\"fl\" for=\"az_prov\">Prov.</label><input id=\"az_prov\" value=\"' + ordEsc(z.provincia || '') + '\" placeholder=\"VI\" oninput=\"state.ordine.azienda.provincia=this.value.toUpperCase()\"></div>' +
     '</div>';
 
-  if (g === 4) return '' +
+  if (paso === 'Referente') return '' +
     '<div class="az-q">Chi seguiamo in azienda?</div>' +
     '<p class="az-sub">Il <b>legale rappresentante</b> (chi firma) e un <b>referente</b> a cui mandiamo check list e contratto.</p>' +
     FR(F('rapp', 'Legale rappresentante', z.rapp, 'Mario Rossi'),
        F('rappCf', 'Suo codice fiscale', z.rappCf, 'RSSMRA80A01H501U')) +
     FR(F('referente', 'Referente', z.referente, 'Nome e cognome'),
        F('telefono', 'Cellulare di riferimento', z.telefono, 'Es. 333 1234567', 'type=\"tel\"')) +
+    '<div class="hint">Il referente è precompilato con il nome del legale rappresentante: se è un\'altra persona, puoi modificarlo.</div>' +
     F('email', 'Email (check list e contratto)', z.email, 'nome@azienda.it', 'type=\"email\"') +
-    F('pec', 'PEC (se ce l\'ha)', z.pec, 'nome@pec.dominio.it') +
-    '<div class="hint">La PEC non è obbligatoria: se manca, il fornitore usa l\'email o il canale che preferisce.</div>';
+    FR(F('pec', 'PEC (obbligatoria)', z.pec, 'nome@pec.dominio.it'),
+       F('sdi', 'Codice SDI (fatturazione elettronica)', z.sdi, 'Es. M5UXCR1')) +
+    '<div class="hint">La PEC è obbligatoria: serve al fornitore per le comunicazioni ufficiali del contratto. Il codice SDI è facoltativo: 7 caratteri alfanumerici; se manca, la fattura elettronica arriva via PEC.</div>';
 
-  if (g === 5) return '' +
+  if (paso === 'Documento') return '' +
     '<div class="az-q">Documento del legale rappresentante</div>' +
-    '<p class="az-sub">La copia serve al fornitore per intestare il contratto: se ce l\'hai ora allega (consigliato), altrimenti la chiediamo in risposta all\'email con il contratto.</p>' +
+    '<p class="az-sub">Carica la foto o il PDF del documento (fronte e retro, consigliato): i dati si compilano da soli leggendo il documento. Se il riconoscimento non riesce, scrivili a mano.</p>' +
     docAzBlocco();
 
   const z2 = z;
   const di2 = state.ordine.intestatario || {};
   const righe = [
     ['Ditta', z2.ragione || '—'], ['P.IVA', z2.piva || '—'], ['CF azienda', z2.cf || z2.piva || '—'],
-    ['ATECO', z2.ateco || '—'], ['Attività', z2.attivita || '—'],
+    ...((azPdaEstBiz() || String(z2.ateco || '').trim()) ? [['ATECO', z2.ateco || '—']] : []),
     ['Sede', [z2.sede, z2.cap, z2.comune, z2.provincia].filter(Boolean).join(', ') || '—'],
     ['Rappresentante', [z2.rapp, z2.rappCf].filter(Boolean).join(' · ') || '—'],
     ['Referente', [z2.referente, z2.telefono].filter(Boolean).join(' · ') || '—'],
@@ -15585,31 +16999,38 @@ function azError(m){
 function azProssimo(){
   const z = state.ordine.azienda || (state.ordine.azienda = {});
   const g = azStep();
-  if (g === 1) {
+  const paso = azPassi()[g] || 'Ripasso';
+  if (paso === 'Ditta') {
     if (!z.ragione || !z.ragione.trim()) return azError('Scrivi la ragione sociale della ditta.');
     const piva = String(z.piva || '').replace(/\D/g, '');
     if (piva.length !== 11) return azError('La partita IVA ha 11 cifre: ricontrollala.');
+    if (!azPdaEstBiz()) {
+      const atOpt = String(z.ateco || '').trim();
+      if (atOpt && !/^\d{2}\.\d{2}\.\d{1,2}$/.test(atOpt)) return azError('ATECO non valido: formato 00.00.0 (es. 47.11.1) oppure lascialo vuoto.');
+    }
   }
-  if (g === 2) {
+  if (paso === 'Attività') {
     const at = String(z.ateco || '').trim();
     if (!at) return azError('Il codice ATECO è obbligatorio: lo trovi sulla visura.');
     if (!/^\d{2}\.\d{2}\.\d{1,2}$/.test(at)) return azError('ATECO non valido: formato 00.00.0 (es. 47.11.1).');
   }
-  if (g === 3) {
+  if (paso === 'Sede') {
     if (!z.sede || !z.sede.trim()) return azError('Scrivi l\'indirizzo della sede legale.');
     if (!z.comune || !z.comune.trim()) return azError('Manca il comune della sede.');
   }
-  if (g === 4) {
+  if (paso === 'Referente') {
     if (!z.rapp || !z.rapp.trim()) return azError('Scrivi il nome del legale rappresentante.');
     if (!z.telefono || !/^\+?[\d\s\-]{8,16}$/.test(String(z.telefono).trim())) return azError('Serve un telefono per la chiamata di conferma.');
     if (!z.email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(z.email)) return azError('Manca l\'email: lì arriva la check list.');
-    if (z.pec && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(z.pec)) return azError('La PEC non sembra valida.');
+    if (!z.pec || !String(z.pec).trim()) return azError('La PEC è obbligatoria: inseriscila.');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(z.pec).trim())) return azError('La PEC non sembra valida.');
+    if (String(z.sdi || '').trim() && !/^[A-Z0-9]{7}$/.test(String(z.sdi).trim().toUpperCase())) return azError('Il codice SDI deve avere 7 caratteri alfanumerici (es. M5UXCR1) oppure lascialo vuoto: la fattura va alla PEC.');
   }
-  if (g === 5) {
+  if (paso === 'Documento') {
     const e = docAzErrore();
     if (e) return azError(e);
   }
-  if (g === 6) { if (!z.cf && z.piva) z.cf = z.piva; return go('ordine2'); }
+  if (paso === 'Ripasso') { if (!z.cf && z.piva) z.cf = z.piva; return go('ordine2'); }
   azVai(g + 1);
 }
 function vGuidaAz(){
@@ -15621,13 +17042,13 @@ function vGuidaAz(){
   <div class="anim card">
     <div style="text-align:right;margin:-4px 0 6px"><button class="btn-link" onclick="go('offerte-view')">← tutte le offerte</button></div>
     <div style="font-size:.78rem;color:var(--muted);margin-bottom:8px">Passo ${g + 1} di ${azPassi().length} — ${azPassi()[g]}</div>
+    ${state.cliente === 'azienda' && g === 0 ? `<div class="alert info" style="margin:0 0 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><span><b>Novità:</b> compila dai documenti (bollette, visura, documento): riconosciamo noi i dati.</span><button type="button" class="btn btn-primary" style="width:auto;padding:8px 12px;font-size:.82rem" onclick="bisApri()">✨ Prova il wizard documenti</button></div>` : ''}
     ${azCampi()}
     <div id="azErr"></div>
     <div class="az-actions">
       ${g > 0 ? '<button class="btn btn-ghost" onclick="azVai(' + (g - 1) + ')">Indietro</button>' : ''}
       <button class="btn btn-primary" onclick="azProssimo()">${g === azPassi().length - 1 ? '✅ Conferma e prosegui' : 'Continua'}</button>
     </div>
-    <div style="margin-top:10px;text-align:center"><button class="btn-link" onclick="state.ordine.aziendaManuale=true;vOrdineAzienda();render('ordine')">Preferisco un modulo unico</button></div>
   </div>`;
 }
 </script>
