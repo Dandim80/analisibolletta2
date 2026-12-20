@@ -42,7 +42,7 @@
       Nel passo Referente il campo e precompilato col legale rappresentante
       (modificabile) e la PEC e obbligatoria; nel Documento l'upload sta sopra
       i campi e l'OCR li compila da solo, con inserimento manuale se il
-      riconoscimento fallisce. Nella fornitura azienda il pulsante per copiare l'indirizzo dalla sede legale sta sopra i campi dell'indirizzo. L'assistente AI non si apre per le aziende (resta solo per i privati). Integrata la tabella ATECO Sorgenia 2026 (File_Ateco_2026.xlsx): nel passo fornitura azienda si dichiara l'eventuale richiesta di accise gas agevolate e si vede una pre-verifica dal codice ATECO; per le check-list il codice ATECO e facoltativo nella Ditta (lo compila anche la visura). Aggiunto il tasto Condividi su card e scheda offerta: link autonomo con snapshot della proposta (senza dati personali), messaggio precomposto, immagine-scheda PNG generata dal browser e vista in sola lettura proposta-condivisa. Link in formato compatto v2 (array + base64url, senza nomi file CTE ne' garanzia estesa): circa un terzo della lunghezza precedente; i vecchi link v1 restano decodificabili. Il link viene inoltre accorciato a 30 caratteri (https://www.pagotroppo.it/#AbC) tramite Apps Script v715i (mode salva_proposta/leggi_proposta, id 3 caratteri su Drive, scadenza 90 giorni, nessun dato personale): se il servizio non risponde resta il link lungo compatto. Aggiunto il wizard documenti business in versione BETA (alternativa al wizard guidato: bollette, visura, documento con OCR/parser e controllo dati) e il codice SDI accanto alla PEC (facoltativo, 7 caratteri alfanumerici).
+      riconoscimento fallisce. Nella fornitura azienda il pulsante per copiare l'indirizzo dalla sede legale sta sopra i campi dell'indirizzo. L'assistente AI non si apre per le aziende (resta solo per i privati). Integrata la tabella ATECO Sorgenia 2026 (File_Ateco_2026.xlsx): nel passo fornitura azienda si dichiara l'eventuale richiesta di accise gas agevolate e si vede una pre-verifica dal codice ATECO; per le check-list il codice ATECO e facoltativo nella Ditta (lo compila anche la visura). Aggiunto il tasto Condividi su card e scheda offerta: link autonomo con snapshot della proposta (senza dati personali), messaggio precomposto, immagine-scheda PNG generata dal browser e vista in sola lettura proposta-condivisa. Link in formato compatto v2 (array + base64url, senza nomi file CTE ne' garanzia estesa): circa un terzo della lunghezza precedente; i vecchi link v1 restano decodificabili. Il link viene inoltre accorciato a 30 caratteri (https://www.pagotroppo.it/#AbC) tramite Apps Script v715i (mode salva_proposta/leggi_proposta, id 3 caratteri su Drive, scadenza 90 giorni, nessun dato personale): se il servizio non risponde resta il link lungo compatto. In alternativa al link corto (senza dati personali), il link lungo ?p= può includere su scelta anche anagrafica, consumi/analisi e bozza richiesta: la vista condivisa mostra i dati del cliente e il tasto «Continua con questa proposta» li ripristina sul dispositivo senza reinserirli. Aggiunto il wizard documenti business in versione BETA (alternativa al wizard guidato: bollette, visura, documento con OCR/parser e controllo dati) e il codice SDI accanto alla PEC (facoltativo, 7 caratteri alfanumerici).
            v5.4 (nov 2026): AUTO-SERVIZIO COMPLETO per i privati. Il privato
       compila e invia la richiesta da solo (Eni ed Est Energy con PDA
       autocompilante; gli altri gestori con la check list XLSX all'ufficio).
@@ -13559,7 +13559,33 @@ function propostaTestoFascia(o){
 function _shFasciaPrivata(s){
   return String(s || '').replace(/Per la tua potenza[^.]*\./ig, '').replace(/la tua potenza/ig, 'la potenza').replace(/il tuo consumo/ig, 'il consumo').trim();
 }
-function creaSnapshotCondivisione(o, includeStima){
+/* nota 297 (v8.7): stato del cliente (anagrafica, analisi, richiesta in corso)
+   da ripristinare dal link condiviso lungo. Niente allegati: restano sul dispositivo. */
+function propostaStatoDaCondividere(){
+  try{
+    if(typeof state === 'undefined' || !state) return null;
+    const out = {};
+    const copia = k => { try{ if(state[k] !== undefined) return JSON.parse(JSON.stringify(state[k])); }catch(e){} return undefined; };
+    for(const k of ['utenza','cliente','fornitore','fornitori','consumiAzienda','dati','offertaScelta','offertaSceltaCte','mostraTutte','tipoConsulenza','ordine','guida','bolletteInviate']){
+      const v = copia(k);
+      if(v !== undefined) out[k] = v;
+    }
+    const a = copia('analisi');
+    if(a && typeof a === 'object'){
+      delete a.stime;
+      for(const m of ['luce','gas']){
+        const x = a[m];
+        if(!x || typeof x !== 'object') continue;
+        delete x.evidenze; delete x.bollette_ev; delete x.__testoOCR; delete x.__notaCredito;
+        if(Array.isArray(x.contatori)) x.contatori = x.contatori.map(c => { if(c && typeof c === 'object'){ const d = Object.assign({}, c); delete d.ev; return d; } return c; });
+        if(Array.isArray(x.senzaPrezzo)) x.senzaPrezzo = x.senzaPrezzo.map(c => { if(c && typeof c === 'object'){ const d = Object.assign({}, c); delete d.ev; return d; } return c; });
+      }
+      out.analisi = a;
+    }
+    return Object.keys(out).length ? out : null;
+  }catch(e){ return null; }
+}
+function creaSnapshotCondivisione(o, includeStima, includeDati){
   const snap = { v: 1, g: _shStr(o && o.gestore, 120) || 'Gestore', rl: new Date().toISOString().slice(0, 10) };
   if(!o) return snap;
   const cl = state.cliente === 'azienda' ? 'azienda' : 'privato';
@@ -13620,6 +13646,10 @@ function creaSnapshotCondivisione(o, includeStima){
     if(ga) co.ga = Math.round(ga);
     if(po) co.po = po;
     if(Object.keys(co).length) snap.co = co;
+  }
+  if(includeDati === true){
+    const st = (typeof propostaStatoDaCondividere === 'function') ? propostaStatoDaCondividere() : null;
+    if(st && Object.keys(st).length) snap.st = st;
   }
   return snap;
 }
@@ -13791,6 +13821,7 @@ function propostaSnapCompact(s){
   const arr = [ 2, gest, _shDatePack(s0.rl), flags,
     _shRowsPack(s0.pe, 'pe'), _shRowsPack(s0.fi, 'fi'), _shRowsPack(s0.sc, 'sc'),
     _shDatePack(s0.val), vn, _shFaPack(s0.fa), rs, co ];
+  if(s0.st && typeof s0.st === 'object') arr[12] = s0.st;
   while(arr.length > 3 && (arr[arr.length - 1] === null || arr[arr.length - 1] === '')) arr.pop();
   return arr;
 }
@@ -13835,6 +13866,7 @@ function propostaSnapUnpack(a){
     if(_shNum(a[11][2])) co.po = _shNum(a[11][2]);
     if(Object.keys(co).length) s.co = co;
   }
+  if(a[12] && typeof a[12] === 'object' && !Array.isArray(a[12])) s.st = a[12];
   return s;
 }
 function propostaLinkDaSnapshot(snap){
@@ -13842,7 +13874,7 @@ function propostaLinkDaSnapshot(snap){
   return propostaUrlBase() + '?p=' + _shB64uEnc(JSON.stringify(arr));
 }
 function propostaDecodifica(token){
-  if(!token || !/^[A-Za-z0-9_-]{16,8000}$/.test(String(token))) return null;
+  if(!token || !/^[A-Za-z0-9_-]{16,200000}$/.test(String(token))) return null;
   const txt = _shB64uDec(token);
   if(!txt) return null;
   try{
@@ -13943,8 +13975,8 @@ function propostaTestoMessaggio(snap, link, includeStima){
   msg += ' Condizioni e dettagli: ' + link;
   return msg;
 }
-function condividiLinkEOfferta(o, includeStima){
-  const snap = creaSnapshotCondivisione(o, includeStima !== false);
+function condividiLinkEOfferta(o, includeStima, includeDati){
+  const snap = creaSnapshotCondivisione(o, includeStima !== false, includeDati === true);
   const link = propostaLinkDaSnapshot(snap);
   const msg = propostaTestoMessaggio(snap, link, includeStima !== false);
   return { snap: snap, link: link, msg: msg };
@@ -13958,23 +13990,30 @@ function condividiChiudi(){
   try{ document.body.style.overflow = ''; }catch(e){}
   document.removeEventListener('keydown', condividiEsc);
   window.__SHARE_OFF = null;
+  window.__SHARE_DATI = null;
 }
 function condividiToggleStima(v){
   window.__SHARE_STIMA = !!v;
   condividiAggiorna();
 }
+function condividiToggleDati(v){
+  window.__SHARE_DATI = !!v;
+  condividiAggiorna();
+}
 function condividiAggiorna(){
   const o = window.__SHARE_OFF;
   const inc = window.__SHARE_STIMA !== false;
+  const incDati = window.__SHARE_DATI === true;
   const box = document.getElementById('shareStima'); if(box) box.checked = inc;
+  const boxD = document.getElementById('shareDati'); if(boxD) boxD.checked = incDati;
   if(!o) return;
   const seq = (window.__SHARE_SEQ = (Number(window.__SHARE_SEQ) || 0) + 1);
-  const r = condividiLinkEOfferta(o, inc);
+  const r = condividiLinkEOfferta(o, inc, incDati);
   window.__SHARE_SNAP = r.snap; window.__SHARE_LINK = r.link; window.__SHARE_MSG = r.msg;
   const lnk = document.getElementById('shareLink'); if(lnk) lnk.value = r.link;
   const txt = document.getElementById('sharePreview'); if(txt) txt.textContent = r.msg;
   const info = document.getElementById('shareInfo');
-  if(info) info.textContent = r.snap.rs ? ('Risparmio stimato incluso: ' + r.snap.rs) : 'Link senza consumi e senza risparmio stimato.';
+  if(info) info.textContent = (r.snap.rs ? ('Risparmio stimato incluso: ' + r.snap.rs) : 'Link senza consumi e senza risparmio stimato.') + (incDati ? ' · dati cliente e richiesta inclusi (link lungo).' : ' · senza dati personali.');
   const imgData = (typeof generaImmagineProposta === 'function') ? generaImmagineProposta(r.snap) : '';
   window.__SHARE_IMG = imgData || '';
   const imgEl = document.getElementById('shareImg');
@@ -13984,7 +14023,9 @@ function condividiAggiorna(){
   }
   const noneEl = document.getElementById('shareImgNone');
   if(noneEl) noneEl.style.display = imgData ? 'none' : 'block';
-  /* link corto (#AbC, 30 caratteri) in background: se non risponde resta il link lungo ?p= */
+  /* link corto (#AbC, 30 caratteri) solo per la proposta senza dati personali:
+     con i dati del cliente resta il link lungo ?p= (nessun dato su Drive). */
+  if(incDati) return;
   try{
     const payload = JSON.stringify(propostaSnapCompact(r.snap));
     propostaSalvaCorta(payload).then(function(id){
@@ -14052,6 +14093,7 @@ function condividiO(o){
   if(!o){ try{ toast('Offerta non disponibile da condividere'); }catch(e){} return; }
   window.__SHARE_OFF = o;
   window.__SHARE_STIMA = true;
+  window.__SHARE_DATI = true;
   condividiMostra();
 }
 function condividiDaCard(i){
@@ -14073,8 +14115,9 @@ function condividiMostra(){
   const hasNative = !!(navigator && typeof navigator.share === 'function');
   ov.innerHTML = '<div role="dialog" aria-modal="true" aria-label="Condividi proposta" style="width:100%;max-width:480px;max-height:92vh;overflow:auto;background:#fff;color:#102a62;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));box-shadow:0 -12px 40px rgba(10,30,60,.28)">'
     + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><b style="font-size:1.05rem">🔗 Condividi la proposta</b><button type="button" onclick="condividiChiudi()" aria-label="Chiudi" style="margin-left:auto;border:0;background:#eef1f8;color:#102a62;border-radius:8px;padding:6px 10px;font-weight:700;cursor:pointer">✕</button></div>'
-    + '<div style="font-size:.86rem;color:#4b5d73;margin-bottom:10px">' + (typeof escapeHtml === 'function' ? escapeHtml(g) : String(g).replace(/</g, '&lt;')) + ' — condividi un\'immagine-scheda e/o un link che apre la proposta in sola lettura, senza i tuoi dati personali.</div>'
+    + '<div style="font-size:.86rem;color:#4b5d73;margin-bottom:10px">' + (typeof escapeHtml === 'function' ? escapeHtml(g) : String(g).replace(/</g, '&lt;')) + ' — condividi un\'immagine-scheda e/o un link che apre la proposta in sola lettura; con la spunta sotto il link lungo include anche i dati del cliente per fargli riprendere la pratica senza reinserirli.</div>'
     + '<label style="display:flex;align-items:flex-start;gap:8px;background:#f4f6fb;border:1px solid #d7deea;border-radius:10px;padding:10px;font-size:.84rem;cursor:pointer;margin-bottom:10px"><input id="shareStima" type="checkbox" checked onchange="condividiToggleStima(this.checked)" style="margin-top:2px"><span><b>Includi consumi e risparmio stimato</b><br><span id="shareInfo" style="color:#4b5d73;font-size:.78rem"></span></span></label>'
+    + '<label style="display:flex;align-items:flex-start;gap:8px;background:#fff7e6;border:1px solid #f0d089;border-radius:10px;padding:10px;font-size:.84rem;cursor:pointer;margin-bottom:10px"><input id="shareDati" type="checkbox" checked onchange="condividiToggleDati(this.checked)" style="margin-top:2px"><span><b>Includi dati cliente e richiesta in corso</b><br><span style="color:#4b5d73;font-size:.78rem">Anagrafica, consumi, analisi e bozza richiesta: il link lungo li ripristina senza reinserirli. Contiene dati personali: condividilo solo con il cliente.</span></span></label>'
     + '<div style="margin-bottom:10px;text-align:center;background:#f7f9fc;border:1px solid #e3e9f1;border-radius:10px;padding:8px">'
     + '<img id="shareImg" alt="Anteprima immagine della proposta" style="max-width:100%;max-height:260px;border-radius:8px;display:none;margin:0 auto">'
     + '<div id="shareImgNone" style="font-size:.78rem;color:#6b7a8f">Anteprima immagine non disponibile su questo browser: puoi comunque condividere il link.</div>'
@@ -14090,7 +14133,7 @@ function condividiMostra(){
     + '<input id="shareLink" readonly onclick="this.select()" style="width:100%;box-sizing:border-box;border:1px solid #cfd8e6;border-radius:8px;padding:8px 9px;font-size:.76rem;color:#102a62;background:#fff"></div>'
     + '<div style="margin-top:10px"><label style="display:block;font-size:.78rem;font-weight:700;color:#4b5d73;margin-bottom:4px">Messaggio pronto</label>'
     + '<div id="sharePreview" style="font-size:.8rem;line-height:1.45;color:#33465c;background:#f7f9fc;border:1px solid #e3e9f1;border-radius:8px;padding:9px 10px;white-space:pre-wrap;word-break:break-word"></div></div>'
-    + '<div style="font-size:.75rem;color:#6b7a8f;line-height:1.4;margin-top:10px">Né il link né l\'immagine contengono mai nome, POD/PDR, indirizzo, email, telefono, codice fiscale o IBAN.</div>'
+    + '<div style="font-size:.75rem;color:#6b7a8f;line-height:1.4;margin-top:10px">Senza la spunta «Includi dati cliente e richiesta in corso» il link e l\'immagine non contengono nome, POD/PDR, indirizzo, email, telefono, codice fiscale o IBAN. Con la spunta il link lungo contiene i dati inseriti e va condiviso solo con il cliente.</div>'
     + '</div>';
   ov.style.display = 'flex';
   try{ document.body.style.overflow = 'hidden'; }catch(e){}
@@ -14315,12 +14358,49 @@ function condividiScaricaImmagine(){
   }catch(e){ return false; }
 }
 
+function propostaContinua(){
+  const s = window.__PROPOSTA_CONDIVISA;
+  const st = (s && s.st && typeof s.st === 'object') ? s.st : null;
+  if(!st){ try{ toast('Nessun dato da riprendere in questo link'); }catch(e){} return; }
+  try{
+    const chiavi = ['utenza','cliente','fornitore','fornitori','consumiAzienda','dati','offertaScelta','offertaSceltaCte','mostraTutte','tipoConsulenza','ordine','guida','bolletteInviate','analisi'];
+    for(const k of chiavi){
+      if(st[k] !== undefined){ try{ state[k] = JSON.parse(JSON.stringify(st[k])); }catch(e){} }
+    }
+    if(!state.ordine || typeof state.ordine !== 'object') state.ordine = JSON.parse(JSON.stringify(STATE_INI.ordine));
+    state.ripresa = true; state.ripresaT = Date.now();
+    try{ if(typeof salvaStato === 'function') salvaStato(); }catch(e){}
+    try{ history.replaceState(null, '', location.origin + location.pathname); }catch(e){}
+    window.__PROPOSTA_CONDIVISA = null;
+    const dest = (state.ordine && state.ordine.avviato) ? 'ordine' : ((state.analisi && (state.analisi.luce || state.analisi.gas)) ? 'offerte-view' : 'home');
+    render(dest);
+    try{ toast('Dati ripristinati: puoi continuare senza reinserirli'); }catch(e){}
+  }catch(e){ try{ toast('Non riesco a ripristinare i dati del link'); }catch(e2){} }
+}
 function vPropostaCondivisa(){
   showDock(false);
   try{ const ctaF = document.getElementById('ctaFissa'); if(ctaF) ctaF.innerHTML = ''; }catch(e){}
   const s = window.__PROPOSTA_CONDIVISA;
   const E = x => (typeof escapeHtml === 'function' ? escapeHtml(x == null ? '' : String(x)) : String(x == null ? '' : x).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
   const baseHref = E(propostaUrlBase());
+  const st = (s && s.st && typeof s.st === 'object') ? s.st : null;
+  const haSt = !!(st && (st.ordine || st.analisi || st.dati));
+  let datiCli = '';
+  if(haSt){
+    const ord = st.ordine || {}, int = ord.intestatario || {}, forni = ord.fornitura || {}, az = ord.azienda || {}, dt = st.dati || {};
+    const nome = [int.nome || dt.nome || '', int.cognome || ''].filter(Boolean).join(' ').trim();
+    const righeC = [];
+    if(nome) righeC.push(['Cliente', nome]);
+    if(az.ragione) righeC.push(['Azienda', az.ragione + (az.piva ? ' · P.IVA ' + az.piva : '')]);
+    const cf = int.cf || az.cf || az.piva || ''; if(cf) righeC.push(['Codice fiscale / P.IVA', cf]);
+    const mail = int.email || dt.email || az.email || ''; if(mail) righeC.push(['Email', mail]);
+    const tel = int.telefono || dt.telefono || dt.cell || az.telefono || ''; if(tel) righeC.push(['Cellulare', tel]);
+    const ind = [forni.indirizzo, forni.civico].filter(Boolean).join(' ') + ((forni.cap || forni.comune) ? ' — ' + [forni.cap, forni.comune, forni.provincia].filter(Boolean).join(' ') : '');
+    if(ind.trim()) righeC.push(['Indirizzo fornitura', ind.trim()]);
+    if(forni.pod) righeC.push(['POD', forni.pod]);
+    if(forni.pdr) righeC.push(['PDR', forni.pdr]);
+    if(righeC.length) datiCli = '<div style="margin-top:12px;background:#f7f9fc;border:1px solid #d7deea;border-radius:10px;padding:10px 12px;font-size:.82rem"><b>Dati del cliente e della fornitura</b>' + righeC.map(function(r){ return '<div style="margin-top:4px"><span style="color:var(--muted)">' + E(r[0]) + ':</span> <b>' + E(r[1]) + '</b></div>'; }).join('') + '</div>';
+  }
   if(s && s.__attesa){
     return `<div class="anim card" style="max-width:620px;margin:0 auto">
       <h1 class="title">Apertura della proposta condivisa…</h1>
@@ -14372,6 +14452,7 @@ function vPropostaCondivisa(){
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${s.sr ? '<span class="badge badge-rid badge-nome" style="background:#fff4e0;color:#8a5a00">🔒 Solo addebito diretto (RID)</span>' : ''}${badgeVinc}</div>
     </div>
     ${rilevIso ? '<div class="hint" style="margin-top:8px">Condizioni rilevate il <b>' + dF(rilevIso) + '</b>.</div>' : ''}
+    ${datiCli}
     ${valIso ? `<div style="margin-top:10px;background:${scaduta ? '#fdecea' : '#fff4e5'};border:1.5px solid ${scaduta ? '#e08a7a' : '#f0b45c'};border-radius:10px;padding:11px 14px;text-align:center;font-size:.9rem;font-weight:700;color:${scaduta ? '#8a2b1e' : '#7a4a00'}">⏳ ${scaduta ? 'Questa proposta era valida fino al ' : 'Valida fino al '}<b style="font-size:1.05rem">${dF(valIso)}</b>${scaduta ? ' — potrebbe essere scaduta o ritirata: verifica le offerte aggiornate.' : ''}</div>` : ''}
     <h2 style="font-size:1.05rem;margin:18px 0 6px">💶 Prezzo dell'offerta</h2>
     <div class="prezzario">${prezzi || '<div><b>Su richiesta</b><br>Chiedi la scheda al consulente</div>'}</div>
@@ -14382,10 +14463,11 @@ function vPropostaCondivisa(){
     ${pen ? `<details style="margin-top:10px;background:#fff8e6;border:1px solid #f0d089;border-radius:10px;padding:9px 12px"><summary style="cursor:pointer;font-size:.84rem;font-weight:800;color:#7a4a00">⚠️ Penale / oneri di recesso anticipato</summary><div style="margin-top:6px;font-size:.82rem;line-height:1.5;color:#5d4a24">${penTipo ? '<b>' + E(tipoLab) + '</b>' : ''}${penNote ? (penTipo ? ' — ' : '') + E(penNote) : ''}${penEur ? (penTipo || penNote ? '. ' : '') + 'Importo indicato fino a €' + E(mil(Math.round(penEur))) : ''}${(penTipo || penNote || penEur) ? '.' : ''}${penNota ? '<br>' + E(penNota) : ''}<br>L'importo esatto e le condizioni di uscita li conferma il gestore nella CTE.</div></details>` : ''}
     ${cte.length ? '<div style="margin-top:14px;font-size:.65rem;line-height:1.35;color:var(--muted);text-align:center;overflow-wrap:anywhere"><b>CTE:</b> ' + cte.map(E).join(' — ') + '</div>' : ''}
     <div style="margin-top:18px;border-top:1px solid var(--border);padding-top:14px;display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
-      <a class="btn btn-primary" style="width:auto;text-decoration:none;display:inline-block" href="${baseHref}">🔎 Verifica le offerte aggiornate</a>
+      ${haSt ? '<button type="button" class="btn btn-primary" style="width:auto" onclick="propostaContinua()">▶ Continua con questa proposta</button>' : ''}
+      <a class="btn ${haSt ? 'btn-ghost' : 'btn-primary'}" style="width:auto;text-decoration:none;display:inline-block" href="${baseHref}">🔎 Verifica le offerte aggiornate</a>
       <a class="btn btn-ghost" style="width:auto;text-decoration:none;display:inline-block" href="${E(typeof TEL_HREF !== 'undefined' ? TEL_HREF : 'tel:+393346395727')}">📞 Parla con il consulente</a>
     </div>
-    <div class="hint" style="text-align:center;margin-top:10px">Questa pagina mostra solo la proposta condivisa: non contiene dati personali di chi l'ha inviata.</div>
+    <div class="hint" style="text-align:center;margin-top:10px">${haSt ? "Questo link contiene i dati inseriti da chi l'ha condiviso (anagrafica, consumi, richiesta): usali solo per proseguire la pratica." : "Questa pagina mostra solo la proposta condivisa: non contiene dati personali di chi l'ha inviata."}</div>
   </div>`;
 }
 
