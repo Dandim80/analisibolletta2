@@ -42,7 +42,7 @@
       Nel passo Referente il campo e precompilato col legale rappresentante
       (modificabile) e la PEC e obbligatoria; nel Documento l'upload sta sopra
       i campi e l'OCR li compila da solo, con inserimento manuale se il
-      riconoscimento fallisce. Nella fornitura azienda il pulsante per copiare l'indirizzo dalla sede legale sta sopra i campi dell'indirizzo. L'assistente AI non si apre per le aziende (resta solo per i privati). Integrata la tabella ATECO Sorgenia 2026 (File_Ateco_2026.xlsx): nel passo fornitura azienda si dichiara l'eventuale richiesta di accise gas agevolate e si vede una pre-verifica dal codice ATECO; per le check-list il codice ATECO e facoltativo nella Ditta (lo compila anche la visura). Aggiunto il tasto Condividi su card e scheda offerta: link autonomo con snapshot della proposta (senza dati personali), messaggio precomposto, immagine-scheda PNG generata dal browser e vista in sola lettura proposta-condivisa. Link in formato compatto v2 (array + base64url, senza nomi file CTE ne' garanzia estesa): circa un terzo della lunghezza precedente; i vecchi link v1 restano decodificabili. Il link viene inoltre accorciato a 30 caratteri (https://www.pagotroppo.it/#AbC) tramite Apps Script v715i (mode salva_proposta/leggi_proposta, id 8 caratteri su Drive, scadenza 90 giorni; i vecchi id di 3 caratteri restano validi): se il servizio non risponde resta il link lungo compatto. Su scelta il payload (anche nel link corto, v715k, fino a 40.000 caratteri) può includere anche anagrafica, consumi/analisi e bozza richiesta: la vista condivisa mostra i dati del cliente e il tasto «Continua con questa proposta» li ripristina sul dispositivo senza reinserirli. I link con dati personali usano l'id di 8 caratteri, non indovinabile. Aggiunto il wizard documenti business in versione BETA (alternativa al wizard guidato: bollette, visura, documento con OCR/parser e controllo dati) e il codice SDI accanto alla PEC (facoltativo, 7 caratteri alfanumerici).
+      riconoscimento fallisce. Nella fornitura azienda il pulsante per copiare l'indirizzo dalla sede legale sta sopra i campi dell'indirizzo. L'assistente AI non si apre per le aziende (resta solo per i privati). Integrata la tabella ATECO Sorgenia 2026 (File_Ateco_2026.xlsx): nel passo fornitura azienda si dichiara l'eventuale richiesta di accise gas agevolate e si vede una pre-verifica dal codice ATECO; per le check-list il codice ATECO e facoltativo nella Ditta (lo compila anche la visura). Aggiunto il tasto Condividi su card e scheda offerta: link autonomo con snapshot della proposta (senza dati personali), messaggio precomposto, immagine-scheda PNG generata dal browser e vista in sola lettura proposta-condivisa. Link in formato compatto v2 (array + base64url, senza nomi file CTE ne' garanzia estesa): circa un terzo della lunghezza precedente; i vecchi link v1 restano decodificabili. Il link viene inoltre accorciato a 30 caratteri (https://www.pagotroppo.it/#AbC) tramite Apps Script v715i (mode salva_proposta/leggi_proposta, id 8 caratteri su Drive, scadenza 90 giorni; i vecchi id di 3 caratteri restano validi; il link corto compare subito con un id generato dal browser e viene salvato in background, v715l): se il servizio non risponde resta il link lungo compatto. Su scelta il payload (anche nel link corto, v715k, fino a 40.000 caratteri) può includere anche anagrafica, consumi/analisi e bozza richiesta: la vista condivisa mostra i dati del cliente e il tasto «Continua con questa proposta» li ripristina sul dispositivo senza reinserirli. I link con dati personali usano l'id di 8 caratteri, non indovinabile. Aggiunto il wizard documenti business in versione BETA (alternativa al wizard guidato: bollette, visura, documento con OCR/parser e controllo dati) e il codice SDI accanto alla PEC (facoltativo, 7 caratteri alfanumerici).
            v5.4 (nov 2026): AUTO-SERVIZIO COMPLETO per i privati. Il privato
       compila e invia la richiesta da solo (Eni ed Est Energy con PDA
       autocompilante; gli altri gestori con la check list XLSX all'ufficio).
@@ -13892,6 +13892,19 @@ function propostaDecodifica(token){
    si richiama leggi_proposta e si ricostruisce lo snapshot. Nessun tracciamento. */
 var _SH_CORTO_CACHE = {};
 var _SH_CORTO_PROM = {};
+var _SH_ID_ALF = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+function propostaNuovoIdCorto(){
+  var out = '';
+  try{
+    if(typeof crypto !== 'undefined' && crypto.getRandomValues){
+      var a = new Uint8Array(8); crypto.getRandomValues(a);
+      for(var i = 0; i < 8; i++) out += _SH_ID_ALF.charAt(a[i] % 62);
+    }
+  }catch(e){}
+  if(out.length !== 8){ out = ''; for(var j = 0; j < 8; j++) out += _SH_ID_ALF.charAt(Math.floor(Math.random() * 62)); }
+  return out;
+}
+function propostaIdCortoCache(payload){ return _SH_CORTO_CACHE[String(payload || '')] || ''; }
 function propostaLinkCorto(id){
   return propostaUrlBase() + '#' + String(id || '');
 }
@@ -13921,17 +13934,18 @@ function propostaCaricaCorta(id){
       .catch(function(){ return null; });
   }catch(e){ return Promise.resolve(null); }
 }
-function propostaSalvaCorta(payload){
+function propostaSalvaCorta(payload, idPre){
   const p = String(payload || '');
   if(!p || typeof GOOGLE_SCRIPT_URL !== 'string') return Promise.resolve('');
   if(_SH_CORTO_CACHE[p]) return Promise.resolve(_SH_CORTO_CACHE[p]);
   if(_SH_CORTO_PROM[p]) return _SH_CORTO_PROM[p];
+  const pid = /^[A-Za-z0-9]{8}$/.test(String(idPre || '')) ? String(idPre) : '';
   let pr;
   try{
     pr = fetch(GOOGLE_SCRIPT_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ mode: 'salva_proposta', payload: p, fp: (typeof fpBrowser === 'function' ? fpBrowser() : '') }),
+      body: JSON.stringify({ mode: 'salva_proposta', payload: p, id: pid, fp: (typeof fpBrowser === 'function' ? fpBrowser() : '') }),
       cache: 'no-store'
     }).then(function(r){ return r.json(); }).then(function(j){
       const id = (j && j.ok === 1 && /^(?:[A-Za-z0-9]{3}|[A-Za-z0-9]{8})$/.test(String(j.id || ''))) ? String(j.id) : '';
@@ -14023,12 +14037,30 @@ function condividiAggiorna(){
   }
   const noneEl = document.getElementById('shareImgNone');
   if(noneEl) noneEl.style.display = imgData ? 'none' : 'block';
-  /* link corto (#AbC o #AbC12345, ~30-38 caratteri) in background: anche con i dati
-     del cliente il payload resta salvato su Google Drive; se non risponde resta il link lungo ?p= */
+  /* link corto (#AbC o #AbC12345, ~30-38 caratteri): lo mostriamo SUBITO con un id
+     generato dal browser e lo salviamo su Google Drive in background; se il salvataggio
+     non riesce torniamo al link lungo ?p= (sempre autonomo). */
   try{
     const payload = JSON.stringify(propostaSnapCompact(r.snap));
-    propostaSalvaCorta(payload).then(function(id){
-      if(!id || window.__SHARE_SEQ !== seq) return;
+    const idCache = (typeof propostaIdCortoCache === 'function') ? propostaIdCortoCache(payload) : '';
+    const idPre = idCache || ((typeof GOOGLE_SCRIPT_URL === 'string' && typeof propostaNuovoIdCorto === 'function') ? propostaNuovoIdCorto() : '');
+    if(idPre){
+      const corto = propostaLinkCorto(idPre);
+      const msgCorto = propostaTestoMessaggio(r.snap, corto, inc);
+      window.__SHARE_LINK = corto; window.__SHARE_MSG = msgCorto;
+      if(lnk) lnk.value = corto;
+      if(txt) txt.textContent = msgCorto;
+    }
+    if(idCache) return;
+    if(typeof GOOGLE_SCRIPT_URL !== 'string') return;
+    propostaSalvaCorta(payload, idPre).then(function(id){
+      if(window.__SHARE_SEQ !== seq) return;
+      if(!id){
+        window.__SHARE_LINK = r.link; window.__SHARE_MSG = r.msg;
+        const l2 = document.getElementById('shareLink'); if(l2) l2.value = r.link;
+        const t2 = document.getElementById('sharePreview'); if(t2) t2.textContent = r.msg;
+        return;
+      }
       const corto = propostaLinkCorto(id);
       const msgCorto = propostaTestoMessaggio(r.snap, corto, inc);
       window.__SHARE_LINK = corto; window.__SHARE_MSG = msgCorto;
