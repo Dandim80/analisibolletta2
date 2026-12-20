@@ -1274,8 +1274,13 @@ if(!best || sc < best.sc) best = { sc, dom, o, np: np2 };
       for(const o of [...e.luce, ...e.gas]){
         const v = o.vincolo;
         if(!v || !(v.penale || v.mesi || v.fino)) continue;
-        if(!vin) vin = { mesi: v.mesi || 0, fino: v.fino || '', penale: !!v.penale, garanzia_mesi: v.garanzia_mesi || 0, garanzia: !!v.garanzia, penale_testo: v.penale_testo || '', penale_tipo: v.penale_tipo || '', penale_eur: v.penale_eur || 0 };
+        if(!vin) vin = { mesi: v.mesi || 0, fino: v.fino || '', penale: !!v.penale, garanzia_mesi: v.garanzia_mesi || 0, garanzia: !!v.garanzia, penale_testo: v.penale_testo || '', penale_tipo: v.penale_tipo || '', penale_eur: v.penale_eur || 0, penale_max: v.penale_max || 0, penale_kw: !!v.penale_kw, penale_tabella: Array.isArray(v.penale_tabella) ? v.penale_tabella : [], penale_tabella_consumo: Array.isArray(v.penale_tabella_consumo) ? v.penale_tabella_consumo : [], penale_formula: v.penale_formula || '', penale_note: v.penale_note || '', penale_ambito: v.penale_ambito || '' };
         if((v.mesi || 0) > (vin.mesi || 0)) { vin.mesi = v.mesi; if(v.penale_testo){ vin.penale_testo = v.penale_testo; vin.penale_tipo = v.penale_tipo || ''; vin.penale_eur = v.penale_eur || 0; } }
+        if(Number(v.penale_max) > Number(vin.penale_max || 0)) vin.penale_max = v.penale_max;
+        if(!(vin.penale_tabella && vin.penale_tabella.length) && Array.isArray(v.penale_tabella) && v.penale_tabella.length) vin.penale_tabella = v.penale_tabella;
+        if(!(vin.penale_tabella_consumo && vin.penale_tabella_consumo.length) && Array.isArray(v.penale_tabella_consumo) && v.penale_tabella_consumo.length) vin.penale_tabella_consumo = v.penale_tabella_consumo;
+        if(!vin.penale_formula && v.penale_formula) vin.penale_formula = v.penale_formula;
+        if(!vin.penale_note && v.penale_note) vin.penale_note = v.penale_note;
         if((v.garanzia_mesi || 0) > (vin.garanzia_mesi || 0)) vin.garanzia_mesi = v.garanzia_mesi;
         if(v.fino && (!vin.fino || v.fino > vin.fino)) vin.fino = v.fino;
         vin.penale = vin.penale || !!v.penale;
@@ -6067,6 +6072,8 @@ function penaleSoloMateria(o){
   /* 2) tabella per potenza impegnata / importo per kW = fornitura luce */
   const tab = (typeof penaleTabellaO === 'function') ? penaleTabellaO(o) : [];
   if(tab.length || v.penale_kw) return 'luce';
+  const tabC = (typeof penaleTabellaConsumoO === 'function') ? penaleTabellaConsumoO(o) : [];
+  if(tabC.length) return 'luce';
   /* 3) POD/PDR citati nella clausola raccolta */
   const t = String(v.penale_testo || '') + ' ' + String(v.penale_note || '');
   const pod = /\bPOD\b/i.test(t), pdr = /\bPDR\b/i.test(t);
@@ -6128,6 +6135,25 @@ function penaleTabellaHTML(o){
   let mia = '';
   if(pot){ const b = tab.find(x => (x.max == null ? pot >= x.min : (pot >= x.min && pot <= x.max))); if(b) mia = ' — per la tua potenza ' + String(pot).replace('.', ',') + ' kW: ' + eurP(b.eur); }
   return 'importo massimo per potenza (' + tab.map(banda).join(' · ') + ')' + mia;
+}
+/* nota 296 (v8.7): tabella dell'onere massimo per CLUSTER CONSUMO ANNUO (MWh/a),
+   es. Enel Fidelity Impresa/Pmi: non e' una tabella per kW di potenza. */
+function penaleTabellaConsumoO(o){
+  const v = (o && o.vincolo) || {};
+  return Array.isArray(v.penale_tabella_consumo) ? v.penale_tabella_consumo : [];
+}
+function penaleTabellaConsumoHTML(o){
+  const tab = penaleTabellaConsumoO(o);
+  if(!tab.length) return '';
+  const banda = b => (b.max == null ? 'oltre ' + String(b.min).replace('.', ',') : String(b.min).replace('.', ',') + '–' + String(b.max).replace('.', ',')) + ' MWh/anno: ' + eurP(b.eur);
+  const cons = (typeof consumoCliente === 'function') ? Number(consumoCliente('luce') || 0) : 0;
+  let mia = '';
+  if(cons > 0){
+    const mw = cons / 1000;
+    const b = tab.find(x => (x.max == null ? mw >= x.min : (mw >= x.min && mw <= x.max)));
+    if(b) mia = ' — per i tuoi consumi (' + mil(Math.round(cons)) + ' kWh/anno): ' + eurP(b.eur);
+  }
+  return 'importo massimo per consumo annuo (' + tab.map(banda).join(' · ') + ')' + mia;
 }
 /* nota 199 (v7.5): frase unica della garanzia di prezzo, mostrata in evidenza
    nel riquadro SOPRA il calcolo in breve (scheda offerta). */
@@ -6204,10 +6230,14 @@ function notaVincoloCard(o){
     const eur = Number(v.penale_eur || 0);
     const form = penaleFormulaO(o);
     const tab = penaleTabellaO(o);
+    const tabC = (typeof penaleTabellaConsumoO === 'function') ? penaleTabellaConsumoO(o) : [];
     if(form){
       dentro.push('↩️ Importo a formula: ' + esc(form) + '. L\'importo esatto lo calcola il gestore al recesso.');
+      if(tabC.length) dentro.push('↩️ ' + esc(penaleTabellaConsumoHTML(o)));
     } else if(tab.length){
       dentro.push('↩️ ' + esc(penaleTabellaHTML(o)));
+    } else if(tabC.length){
+      dentro.push('↩️ ' + esc(penaleTabellaConsumoHTML(o)));
     } else if(eur && penaleAlMese(o)){
       const mesi = Number(v.garanzia_mesi || v.mesi || 0);
       const max = penaleTotale(o) || (mesi ? eur * mesi : 0);
@@ -7039,14 +7069,16 @@ function penaleTestoBreve(o){
     if(!m) return '';
     return ' La penale è prevista solo per la fornitura ' + (m === 'luce' ? 'LUCE' : 'GAS') + ' (la clausola cita ' + (m === 'luce' ? 'POD/potenza' : 'PDR') + ').';
   })();
+  const tabC = (typeof penaleTabellaConsumoO === 'function') ? penaleTabellaConsumoO(o) : [];
   const f = penaleFormulaO(o);
-  if(f) return 'Onere a formula: ' + f + '. L\'importo esatto lo calcola il gestore al recesso.';
+  if(f) return 'Onere a formula: ' + f + '. L\'importo esatto lo calcola il gestore al recesso.' + (tabC.length ? ' ' + penaleTabellaConsumoHTML(o) + '.' : '');
   const tab = penaleTabellaO(o);
   if(tab.length){
     const pot = (typeof potenzaCliente === 'function') ? potenzaCliente() : 0;
     const b = pot ? tab.find(x => (x.max == null ? pot >= x.min : (pot >= x.min && pot <= x.max))) : null;
     return 'Importo massimo in base alla potenza impegnata: ' + tab.map(x => (x.max == null ? 'oltre ' + x.min : x.min + '-' + x.max) + ' kW = ' + eurP(x.eur)).join(' · ') + (b ? '. Per la tua potenza (' + String(pot).replace('.', ',') + ' kW): ' + eurP(b.eur) : '') + '.' + soloMat;
   }
+  if(tabC.length) return penaleTabellaConsumoHTML(o) + '.' + soloMat;
   const eur = Number(v.penale_eur) || 0;
   if(eur && penaleAlMese(o)){
     const mesi = Number(v.garanzia_mesi || v.mesi || 0);
