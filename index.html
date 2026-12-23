@@ -4632,6 +4632,42 @@ function disEntryV43(dis, nomi, rec){
   }
   return false;
 }
+/* nota 298: il frigo può contenere righe sintetiche di gestione-offerte con
+   solo il testo "penale 9 €/mese · massimo 210 €" e senza campi numerici:
+   normalizza il vincolo così card e risposte mostrano importo e tetto reali. */
+function normVincoloSintetico(v){
+  if(!v || typeof v !== 'object') return v;
+  if(!v.penale) return v;
+  const testo = String(v.penale_testo || '');
+  const nota = String(v.penale_note || '');
+  const fonte = (testo + ' ' + nota).trim();
+  if(!fonte) return v;
+  const haQuant = Number(v.penale_eur) > 0 || Number(v.penale_max) > 0 || v.penale_kw === true
+    || (Array.isArray(v.penale_tabella) && v.penale_tabella.length)
+    || (Array.isArray(v.penale_tabella_consumo) && v.penale_tabella_consumo.length)
+    || v.penale_formula === 'prezzo';
+  if(haQuant && v.penale_tipo) return v;
+  const num = x => Number(String(x).replace(',', '.'));
+  const mKw = fonte.match(/(\d+(?:[.,]\d+)?)\s*(?:€|euro)\s*\/\s*kW/i);
+  const mMese = fonte.match(/(\d+(?:[.,]\d+)?)\s*(?:€|euro)\s*\/\s*mese/i);
+  const mMax = fonte.match(/(?:massimo|fino\s+a|non\s+oltre|tetto)\s*(?:€\s*)?(\d+(?:[.,]\d+)?)\s*(?:€|euro)?/i)
+    || fonte.match(/massimo\s*(\d+(?:[.,]\d+)?)\s*(?:€|euro)/i);
+  const out = Object.assign({}, v);
+  if(!(Number(out.penale_eur) > 0)){
+    if(mKw){ out.penale_eur = num(mKw[1]); out.penale_kw = true; out.penale_tipo = 'mese'; }
+    else if(mMese){ out.penale_eur = num(mMese[1]); out.penale_kw = false; out.penale_tipo = 'mese'; }
+  }
+  if(!(Number(out.penale_max) > 0) && mMax) out.penale_max = num(mMax[1]);
+  if(!out.penale_tipo && Number(out.penale_eur) > 0){
+    out.penale_tipo = (mMese || mKw || /mese\s+intero|per\s+ogni\s+mese/i.test(fonte)) ? 'mese' : 'una_tantum';
+  }
+  if(!out.penale_note && Number(out.penale_eur) > 0 && (mMese || mKw)){
+    const imp = String(out.penale_eur).replace('.', ',');
+    out.penale_note = imp + (out.penale_kw ? ' €/kW' : ' €/mese') + ' per ogni mese intero residuo'
+      + (Number(out.penale_max) > out.penale_eur ? ', massimo ' + String(out.penale_max).replace('.', ',') + ' €' : '');
+  }
+  return out;
+}
 function mappaRegistro(reg){
   const out = [];
   const bad = x => !x || x.stato === 'scaduta' || x.stato === 'non_leggibile'; /* GESTREALE */  /* GESTREALE: operatore reale quando il registro non l'ha riconosciuto (bucket "Non classificata"):
@@ -4701,7 +4737,7 @@ function mappaRegistro(reg){
       dom_gas: (gs && t.sconto && t.sconto.domiciliazione && t.sconto.domiciliazione.pct) || 0,
       nome_dom_gas: (gs && t.sconto && t.sconto.domiciliazione && t.sconto.domiciliazione.nome) || '',
       netto_dom_smc: (gs && t.sconto && t.sconto.domiciliazione && t.sconto.domiciliazione.netto_smc) || 0,
-      vincolo: x.vincolo || null,
+      vincolo: normVincoloSintetico(x.vincolo || null),
       valida_fino: x.valida_fino || null,
       stato: x.stato || 'da_verificare',
       solo_rid: !!x.solo_rid
@@ -4982,9 +5018,9 @@ function offerteTrasparenti(){
         cteGas: t.cte_gas || '',
         cluster: t.cluster || '',
         solo_rid: !!t.solo_rid,
-        vincolo: t.vincolo || null,
-        vincolo_luce: t.vincolo_luce || null,
-        vincolo_gas: t.vincolo_gas || null,
+        vincolo: normVincoloSintetico(t.vincolo || null),
+        vincolo_luce: normVincoloSintetico(t.vincolo_luce || null),
+        vincolo_gas: normVincoloSintetico(t.vincolo_gas || null),
         __penaleMat: t.__penale_mat || '',
         validaFino: t.valida_fino || ''
       };
@@ -6057,6 +6093,25 @@ function pulisciNotaCte(s){
   if(/^[a-zà-ù]/.test(t)) return '';                        // frammento tagliato a metà frase: inutile sulla card
   return t;
 }
+/* nota 297: nota della penale pulita e con iniziale maiuscola (le note del
+   watcher ora sono frasi brevi ricostruite dalla CTE, non frammenti). */
+function notaPenale(o){
+  const v = (o && o.vincolo) || {};
+  let t = String(v.penale_note || '').replace(/\s+/g, ' ').trim();
+  if(!t) return '';
+  if(/^[a-zà-ù]/.test(t)) t = t.charAt(0).toUpperCase() + t.slice(1);
+  return pulisciNotaCte(t);
+}
+function clausolaBreveCte(s, max){
+  const t = String(s || '').replace(/\s+/g, ' ').trim();
+  if(!t) return '';
+  const lim = max || 900;
+  if(t.length <= lim) return t;
+  const cut = t.slice(0, lim);
+  const i = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('; '));
+  if(i > 120) return cut.slice(0, i + 1);
+  return cut.replace(/\s+\S*$/, '') + '…';
+}
 /* nota 176/182: la clausola della penale può stare in UNA sola delle due CTE, ma
    non sempre vale per una sola fornitura. MAGIS scrive "4 €/mese … per ciascun
    punto di prelievo" (vale per luce E gas): lì la nota "solo luce" era sbagliata.
@@ -6088,15 +6143,16 @@ function etichettaPenaleMat(o){
    ogni mese residuo). Il registro porta l'importo ma non sempre il criterio:
    lo si ricava dalle CTE verificate o dal testo della nota. */
 function penaleAlMese(o){
-  const v = (o && o.vincolo) || {};
+  const v = normVincoloSintetico((o && o.vincolo) || {}) || {};
   if(!v.penale || !(Number(v.penale_eur) > 0)) return false;
   if(v.penale_mese === true) return true;   /* nota 52: flag scritto da gestione-offerte */
+  if(v.penale_tipo === 'mese') return true; /* nota 297: tipo dedotto dal watcher */
   const ver = noteVerificateCard(o).filter(x => x.penaleMese);
   if(ver.length) return true;
-  return /€\s*\/\s*mese|per\s+ogni\s+mese|mese\s+intero\s+residu/i.test(String(v.penale_note || ''));
+  return /€\s*\/\s*mese|€\s*\/\s*kW|per\s+ogni\s+mese|mese\s+intero\s+residu|importo\s+mensile/i.test(String(v.penale_note || '') + ' ' + String(v.penale_testo || ''));
 }
 function penaleTotale(o){
-  const v = (o && o.vincolo) || {};
+  const v = normVincoloSintetico((o && o.vincolo) || {}) || {};
   const eur = Number(v.penale_eur || 0);
   const mesi = Number(v.garanzia_mesi || v.mesi || 0);
   /* nota 164: la CTE può dichiarare un tetto esplicito ("fino a € 210"): vince
@@ -6118,8 +6174,11 @@ function ridSconto(o){
    dipende dai kW impegnati. Si mostra il minimo in tessera e la tabella nella
    scheda, con l'importo che tocca al cliente (se la potenza è nota). */
 function penaleFormulaO(o){
-  const v = (o && o.vincolo) || {};
-  return v.penale_formula === 'prezzo' ? 'quantità di energia non ritirata × (prezzo t0 − prezzo t1 sui mesi residui); se la differenza è negativa non si applica' : '';
+  const v = normVincoloSintetico((o && o.vincolo) || {}) || {};
+  if(v.penale_formula !== 'prezzo') return '';
+  if(/proporzional\w*\s+ai\s+giorni|giorni\s+rimanenti|prezzo\s+a\s+termine/i.test(String(v.penale_note || '') + ' ' + String(v.penale_testo || '')))
+    return 'onere proporzionale ai giorni residui (prezzi a termine e costo di acquisizione del cliente); se non c\'è perdita non si applica';
+  return 'quantità di energia non ritirata × (prezzo t0 − prezzo t1 sui mesi residui); se la differenza è negativa non si applica';
 }
 function penaleTabellaO(o){
   const v = (o && o.vincolo) || {};
@@ -6207,7 +6266,7 @@ function penaleVale(o){
   return true;
 }
 function notaVincoloCard(o){
-  const v = (o && o.vincolo) || null;
+  const v = normVincoloSintetico((o && o.vincolo) || null) || null;
   const ver = noteVerificateCard(o);
   const esc = s => String(s || '').replace(/</g, '&lt;');
   const fuori = [];   // sconti: restano sempre visibili
@@ -6217,18 +6276,16 @@ function notaVincoloCard(o){
      la clausola breve e la tabella degli importi. */
   const penTesto = String((v && v.penale_testo) || '').trim();
   if(penaleVale(o)){
-    const tipo = ({ una_tantum: 'una tantum', mese: 'al mese', tabella: 'a tabella', formula: 'a formula', da_verificare: 'da verificare' })[(v && v.penale_tipo) || ''] || '';
+    const tipo = ({ una_tantum: 'una tantum', mese: 'al mese', tabella: 'a tabella', formula: 'a formula', da_verificare: 'calcolato al recesso' })[(v && v.penale_tipo) || ''] || '';
     const amb = penaleSoloMateria(o);
     const meta = (tipo || '') + (amb ? (tipo ? ' — ' : '') + 'solo fornitura ' + (amb === 'luce' ? 'luce' : 'gas') : '');
     if(meta) dentro.push('<b style="font-weight:700;color:#8a5a00">' + esc(meta) + '</b>');
-    if(penTesto){
-      const breve = penTesto.length > 190 ? penTesto.slice(0, 190).replace(/\s+\S*$/, '') + '…' : penTesto;
-      dentro.push('Se esci prima della scadenza: ' + esc(breve));
-    }
     const eur = Number(v.penale_eur || 0);
     const form = penaleFormulaO(o);
     const tab = penaleTabellaO(o);
     const tabC = (typeof penaleTabellaConsumoO === 'function') ? penaleTabellaConsumoO(o) : [];
+    const alMese = !!(eur && penaleAlMese(o));
+    const maxTot = penaleTotale(o);
     if(form){
       dentro.push('↩️ Importo a formula: ' + esc(form) + '. L\'importo esatto lo calcola il gestore al recesso.');
       if(tabC.length) dentro.push('↩️ ' + esc(penaleTabellaConsumoHTML(o)));
@@ -6236,14 +6293,27 @@ function notaVincoloCard(o){
       dentro.push('↩️ ' + esc(penaleTabellaHTML(o)));
     } else if(tabC.length){
       dentro.push('↩️ ' + esc(penaleTabellaConsumoHTML(o)));
-    } else if(eur && penaleAlMese(o)){
+    } else if(alMese){
       const mesi = Number(v.garanzia_mesi || v.mesi || 0);
-      const max = penaleTotale(o) || (mesi ? eur * mesi : 0);
-      dentro.push('↩️ ' + eurP(eur) + ' per ogni mese intero che resta'
-        + (max ? ' (' + (mesi ? 'vincolo di ' + mesi + ' mesi: ' : '') + 'al massimo ' + eurP(max) + ')' : ''));
+      if(v.penale_kw){
+        dentro.push('↩️ ' + eurP(eur) + ' per kW impegnato per ogni mese intero che resta'
+          + (mesi ? ' (vincolo di ' + mesi + ' mesi)' : '')
+          + (Number(v.penale_max) > eur ? ', al massimo ' + eurP(Number(v.penale_max)) : ''));
+      } else {
+        dentro.push('↩️ ' + eurP(eur) + ' per ogni mese intero che resta'
+          + (maxTot ? ' (' + (mesi ? 'vincolo di ' + mesi + ' mesi: ' : '') + 'al massimo ' + eurP(maxTot) + ')' : ''));
+      }
+    } else if(Number(v.penale_max) > 0){
+      const nota = notaPenale(o);
+      const txt = /^Importo\s+massimo/i.test(nota) ? nota : ('Importo massimo ' + eurP(Number(v.penale_max)) + (nota ? ' — ' + nota : ''));
+      dentro.push('↩️ ' + esc(txt));
     } else {
-      const nota = pulisciNotaCte(v.penale_note);
+      const nota = notaPenale(o);
       dentro.push('↩️ ' + (eur ? 'fino a ' + eurP(eur) : 'importo da confermare') + (nota ? ' — ' + esc(nota) : ' (il consulente te lo conferma in call)'));
+    }
+    if(penTesto){
+      const clausola = clausolaBreveCte(penTesto, 1800);
+      dentro.push('<span style="display:block;margin-top:4px;font-size:.74rem;opacity:.9">Dalla CTE: ' + esc(clausola) + '</span>');
     }
   }
   const sconti = ver.filter(x => x.sconti);
@@ -7059,7 +7129,7 @@ function vOffertaDettaglio(){
    e il cliente non deve restare senza risposta sui dubbi base.
    Nota 58: tolta la domanda-pronta "Posso ripensarci?" (e la FAQ gemella). */
 function penaleTestoBreve(o){
-  const v = (o && o.vincolo) || {};
+  const v = normVincoloSintetico((o && o.vincolo) || {}) || {};
   if(!penaleVale(o)) return 'Nella CTE non risulta un onere di recesso anticipato.';
   /* nota 182: la nota vale solo quando la clausola è legata a una fornitura */
   const soloMat = (() => {
@@ -7080,9 +7150,21 @@ function penaleTestoBreve(o){
   const eur = Number(v.penale_eur) || 0;
   if(eur && penaleAlMese(o)){
     const mesi = Number(v.garanzia_mesi || v.mesi || 0);
-    return eurP(eur) + ' per ogni mese intero che resta dal vincolo' + (mesi ? ' (' + mesi + ' mesi: al massimo ' + eurP(eur * mesi) + ')' : '') + '.' + soloMat;
+    const max = penaleTotale(o);
+    if(v.penale_kw){
+      return eurP(eur) + ' per kW impegnato per ogni mese intero che resta' + (mesi ? ' (' + mesi + ' mesi)' : '')
+        + (Number(v.penale_max) > eur ? ', al massimo ' + eurP(Number(v.penale_max)) : '') + '.' + soloMat;
+    }
+    return eurP(eur) + ' per ogni mese intero che resta dal vincolo' + (mesi ? ' (' + mesi + ' mesi' : '')
+      + (max ? (mesi ? ': ' : '') + 'al massimo ' + eurP(max) : '') + (mesi ? ')' : '') + '.' + soloMat;
   }
-  return eur ? ('fino a ' + eurP(eur) + (v.penale_note ? ' — ' + v.penale_note : '') + '.' + soloMat) : ('Onere di recesso previsto dalla CTE: l\'importo lo conferma il consulente.' + soloMat);
+  if(eur) return 'fino a ' + eurP(eur) + (notaPenale(o) ? ' — ' + notaPenale(o) : '') + '.' + soloMat;
+  if(Number(v.penale_max) > 0){
+    const nota = notaPenale(o);
+    const txt = /^Importo\s+massimo/i.test(nota) ? nota : ('Importo massimo ' + eurP(Number(v.penale_max)) + (nota ? ' — ' + nota : ''));
+    return txt.replace(/\.$/, '') + '.' + soloMat;
+  }
+  return 'Onere di recesso previsto dalla CTE: l\'importo lo conferma il consulente.' + soloMat;
 }
 /* nota 60: il totale della bolletta (rete, oneri, accise, IVA) non si ricava
    dal solo prezzo energia — qui si dichiara il CALO sulla parte energia, che
