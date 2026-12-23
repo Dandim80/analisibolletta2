@@ -5878,24 +5878,22 @@ function offertePerGestore(){
         mx.nomeCte = fam(luceB.nomeCte || '') + ' + ' + fam(gasB.nomeCte || '');
         coppie.push(mx);
       }
-      if(!coppie.length){
-        /* nota 152: se il registro ha già la scheda COMBINATA (luce+gas fusi in una
-           voce, es. Sorgenia NEXT ENERGY) e non esiste una coppia di CTE separate,
-           quella scheda È la coppia del gestore: senza questo il privato con entrambe
-           le bollette non vedeva più il fornitore (la card combinata non entrava in
-           "coppie", che cerca solo coppie di CTE distinte). */
-        for(const o of g){
-          if(!(o.luce && o.gas)) continue;   /* scheda combinata del registro (luce+gas) */
-          const nomeL2 = pulisciCte(o.cteLuce || o.nomeCte || ''), nomeG2 = pulisciCte(o.cteGas || '');
-          const cd = Object.assign({}, o, {
-            __luceCte: nomeL2, __gasCte: nomeG2,
-            __luceFile: String(o.cteLuce || (o.cteGas ? '' : o.cteFile) || ''),
-            __gasFile: String(o.cteGas || ''),
-            nomeCte: [nomeL2, nomeG2].filter(Boolean).join(' + ')
-          });
-          cd.__tot_max_imp = risparmioOfferta(cd).tot_max_imp;
-          coppie.push(cd);
-        }
+      /* nota 152/v8.7: la scheda COMBINATA del registro (luce+gas fusi in una voce,
+         es. SINERGY FIX o Sorgenia NEXT ENERGY) è una coppia del gestore a tutti gli
+         effetti: va valutata SEMPRE insieme alle coppie di CTE separate (prima si
+         guardava solo se non c'erano altre coppie, così una coppia variabile di
+         "altre" copriva la combinata fissa più conveniente). */
+      for(const o of g){
+        if(!(o.luce && o.gas)) continue;   /* scheda combinata del registro (luce+gas) */
+        const nomeL2 = pulisciCte(o.cteLuce || o.nomeCte || ''), nomeG2 = pulisciCte(o.cteGas || '');
+        const cd = Object.assign({}, o, {
+          __luceCte: nomeL2, __gasCte: nomeG2,
+          __luceFile: String(o.cteLuce || (o.cteGas ? '' : o.cteFile) || ''),
+          __gasFile: String(o.cteGas || ''),
+          nomeCte: [nomeL2, nomeG2].filter(Boolean).join(' + ')
+        });
+        cd.__tot_max_imp = risparmioOfferta(cd).tot_max_imp;
+        coppie.push(cd);
       }
       const coppieOk = coppie
         .filter(a => !outFasci(a))
