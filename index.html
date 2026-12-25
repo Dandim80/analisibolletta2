@@ -4163,7 +4163,7 @@ async function postStima(consumi){
   try{
     const r = await fetch(CTE_WATCHER_URL + '/bolletta', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode: 'stima', cliente: state.cliente || 'privato', utenza: state.utenza || '', fornitore: state.fornitore || '', consumi, rif: rifAttuale() || '', rifv: rifvAttuale() || '' })
+      body: JSON.stringify({ mode: 'stima', cliente: state.cliente || 'privato', utenza: state.utenza || '', fornitore: state.fornitore || '', consumi, rif: rifAttuale() || '', rifv: rifvAttuale() || '', conv: convAttuale() || '' })
     });
     if(!r.ok) throw new Error('ko');
     const j = await r.json();
@@ -6373,6 +6373,7 @@ function plurioffertaBusiness(primari, orderedView){
 }
 function vOfferte(){
   showDock(true); markNav('offerte');
+  try{ convSimulazione(); }catch(e){}
   /* nota 136: il cliente ha completato il test → lo registriamo (una volta sola) */
   try{
     const _idL2 = localStorage.getItem('ddm_link_id');
@@ -7378,6 +7379,7 @@ async function confermaPrenota(){
     nome: d.nome, email: d.email, telefono: d.telefono,
     rif: rifAttuale() || '',   // censimento passaparola: chi ha condiviso il link
     rifv: rifvAttuale() || '',   // token del link verificato (passaparola)
+    conv: convAttuale() || '',   // convenzione aziende
     dominio_email: (d.email || '').split('@')[1] || '',
     cliente: state.cliente || 'privato', utenza: state.utenza || '', gestore_attuale: state.fornitore || '',
     offerta: (state.offertaScelta || '') + (state.offertaSceltaCte ? ' — ' + state.offertaSceltaCte : ''),
@@ -7569,6 +7571,48 @@ function rifChiave(cell){
   const cifre = String(cell || '').replace(/[^0-9]/g, '');
   if(cifre.length === 10) return '39' + cifre;
   return rifValido(cifre) ? cifre : '';
+}
+// v8.7 convenzioni aziende: ?conv=nomeazienda (minuscolo, solo lettere/numeri)
+function convNorm(s){ return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '').slice(0, 40); }
+function convAttuale(){
+  try{
+    let c = '';
+    try{ const m = (location.search || '').match(/[?&]conv=([A-Za-z0-9]{2,40})/); if(m) c = convNorm(m[1]); }catch{}
+    if(c){ try{ localStorage.setItem('ddm_conv', JSON.stringify({ c: c, ts: Date.now() })); }catch{} return c; }
+    const s = JSON.parse(localStorage.getItem('ddm_conv') || 'null');
+    if(s && s.c && /^[a-z0-9]{2,40}$/.test(s.c) && (Date.now() - (s.ts || 0)) < 90 * 24 * 3600 * 1000) return s.c;
+    try{ localStorage.removeItem('ddm_conv'); }catch{}
+  }catch{}
+  return '';
+}
+function convEvento(tipo, extra){
+  try{
+    const c = convAttuale(); if(!c || !GOOGLE_SCRIPT_URL) return;
+    const body = Object.assign({ mode: 'conv_evento', conv: c, evento: String(tipo || ''), fp: (typeof fpBrowser === 'function' ? fpBrowser() : 'anon') }, extra || {});
+    fetch(GOOGLE_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), keepalive: true }).catch(function(){});
+  }catch(e){}
+}
+function convApri(){
+  try{
+    const c = convAttuale(); if(!c) return;
+    const k = 'ddm_conv_aperto_' + c;
+    if(sessionStorage.getItem(k)) return;
+    sessionStorage.setItem(k, '1');
+    convEvento('apri');
+  }catch(e){}
+}
+function convSimulazione(){
+  try{
+    const c = convAttuale(); if(!c) return;
+    const a = state.analisi || {}, L = a.luce || {}, G = a.gas || {};
+    const lc = Math.round(Number(L.consumo_anno) || 0), gc = Math.round(Number(G.consumo_anno) || 0);
+    if(!(lc > 0) && !(gc > 0)) return;
+    const cl = String(state.cliente || ''), ut = String(state.utenza || '');
+    const k = 'ddm_conv_sim_' + c + '_' + cl + '_' + ut + '_' + lc + '_' + gc;
+    if(sessionStorage.getItem(k)) return;
+    sessionStorage.setItem(k, '1');
+    convEvento('simulazione', { cliente: cl, utenza: ut, luce: lc, gas: gc });
+  }catch(e){}
 }
 // legge ?rif= dall'URL (arrivo da WhatsApp), lo ricorda 12 mesi, torna il codice attivo
 function rifAttuale(){
@@ -7910,6 +7954,7 @@ async function inviaViaGoogle(oggetto, corpo, dest, extra){
     const payload = { oggetto: oggetto.slice(0, 160), corpo: corpo.slice(0, 20000) };
     if(dest) payload.dest = dest;
     { const r0 = rifAttuale(); if(r0) payload.rif = r0; }   // censimento passaparola: chi ha condiviso il link
+    { const cv0 = convAttuale(); if(cv0) payload.conv = cv0; }   // convenzione aziende
     /* nota 270: le bollette vanno allegate anche alla mail del cliente con l'ufficio
        in copia (PDA/check-list): servono al gestore e a noi per il controllo dati */
     try{ payload.bollette = await allegatiBollette(); } catch{}
@@ -14852,6 +14897,7 @@ try{
     try{ localStorage.setItem('ddm_link_id', _idL); }catch(e){}
   }
 }catch(e){}
+try{ convApri(); }catch(e){}
 try{ rifVerificaOnline(); }catch{}   /* passaparola: verifica in linea del token del link (Google) */
 /* pre-carico librerie al load: le incorporate sono iniettate a fine body e il load
    arriva solo dopo che sono state eseguite (niente race con gli assets) */
@@ -16520,7 +16566,7 @@ async function scSessionePayload(){
     }
     copia.storia = []; copia.demo = false; copia.demoReale = false;
   } catch (e) {}
-  copia.__sessione = { v: 1, ts: Date.now(), rif: (typeof rifAttuale === 'function' ? rifAttuale() : '') || '', rifv: (typeof rifvAttuale === 'function' ? rifvAttuale() : '') || '', allegati: [] };
+  copia.__sessione = { v: 1, ts: Date.now(), rif: (typeof rifAttuale === 'function' ? rifAttuale() : '') || '', rifv: (typeof rifvAttuale === 'function' ? rifvAttuale() : '') || '', conv: (typeof convAttuale === 'function' ? convAttuale() : '') || '', allegati: [] };
   var tot = 0;
   var lista = scAttesi();
   for (var i = 0; i < lista.length; i++) {
